@@ -82,3 +82,10 @@
 .g-grid.os-geo-icon i:first-child { inset:7% 53% 53% 7%; border-radius:28%; background:#7562e0; }
 .g-grid.os-geo-icon i:nth-child(2) { inset:7% 7% 53% 53%; border-radius:28%; background:#f4a863; }
 .g-grid.os-geo-icon i:last-child { inset:54% 7% 7%; border-radius:22%; background:#50adac; }
+
+/* Only the parent component owns material. Keep geometry fills inside the mark. */
+.os-display :is(.os-app-orb-icon,.os-geo-icon,.g-icon,.mini-weather-icon,.weather-glyph) {
+  background-color:transparent!important;
+  background-image:none!important;
+  backdrop-filter:none!important;
+}

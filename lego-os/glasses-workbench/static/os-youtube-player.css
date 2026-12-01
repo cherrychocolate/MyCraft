@@ -63,3 +63,60 @@ body .os-display .lego-yt[data-fill] .lego-yt-screen { width:100%; }
 .glasstube-copy { display:grid; gap:5px; }
 .os-display .glasstube-feed .video-tile strong { margin:0; font-size:24px; line-height:1.22; }
 .os-display .glasstube-feed .video-author { margin:0; font-size:19px!important; }
+.glasstube-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:0 0 14px; }
+.os-display .glasstube-tabs button { font-size:20px; white-space:nowrap; }
+.glasstube-shelf { min-width:0; margin-block:12px 22px; }
+.glasstube-shelf h2 { margin:0 0 7px; font:650 24px/1.2 system-ui,sans-serif; }
+.glasstube-rail,.glasstube-topics { display:flex; gap:10px; overflow-x:auto; overscroll-behavior-inline:contain; scrollbar-width:none; padding:5px; }
+.glasstube-rail .video-card { flex:0 0 48%; min-width:0; border-radius:15px; }
+body[data-os-orientation=landscape] .glasstube-rail .video-card { flex-basis:31%; }
+.os-display .glasstube-rail .video-tile { display:grid; gap:4px; width:100%; text-align:left; min-width:0; padding:8px!important; }
+.glasstube-rail .video-thumbnail { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:9px; margin:0; }
+.glasstube-rail strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:20px; line-height:1.25; }
+.glasstube-rail .video-author { font-size:17px!important; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.glasstube-search { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+.os-display .glasstube-search :is(input,button) { min-width:0; min-height:56px; margin:0; padding:8px 14px; border-radius:14px; font-size:22px; }
+.glasstube-topics { flex-wrap:nowrap; }
+.glasstube-topics button { flex:none; }
+.glasstube-topic-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+body[data-os-orientation=landscape] .glasstube-topic-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.os-display .glasstube-topic-grid button { display:grid; place-items:center; font-size:22px; margin:0; padding:14px; gap:4px; }
+.glasstube-topic-grid i { color:#d9c9ff; font:650 45px/1.05 system-ui,sans-serif; }
+.lego-yt-social { display:flex; align-items:center; gap:8px; }
+.os-display .lego-yt-social button { width:64px; }
+.os-display .lego-yt-social button[aria-pressed=true] { color:#ffbfd7; }
+
+/* GlassTube watch structure: crumb → video → timeline → metadata → controls → next. */
+.os-display :is([data-glasstube], .lego-yt) { background:transparent!important; }
+.lego-yt-crumb { display:flex; gap:12px; align-items:center; min-height:36px; font-size:21px; }
+.lego-yt-crumb small { font-size:16px; }
+body .os-display .lego-yt-screen { position:relative; width:100%; aspect-ratio:16/9; background:transparent; border-radius:26px; }
+.lego-yt-frame,.lego-yt-poster { position:absolute; inset:0; }
+.lego-yt-poster { pointer-events:none; transition:opacity .3s; }
+.lego-yt-poster img { width:100%; height:100%; object-fit:cover; }
+.lego-yt:is([data-ready-ms],[data-playback=error],[data-playback=blocked]) .lego-yt-poster { opacity:0; }
+.lego-yt-meter { display:flex; align-items:center; gap:12px; font-size:18px; font-variant-numeric:tabular-nums; }
+.lego-yt-progress { flex:1; height:6px; }
+.lego-yt-title b { font-size:22px; font-weight:500; }
+.lego-yt-title small { font-size:16px; }
+.lego-yt-transport nav { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.lego-yt-transport nav.lego-yt-secondary { grid-template-columns:repeat(4,minmax(0,1fr)); }
+body[data-os-scene] .os-display .lego-yt-transport button:not(.device-focus):not(:focus-visible),
+.os-display .lego-yt-transport button { background:transparent!important; box-shadow:none!important; }
+.os-display .lego-yt-transport button { display:flex; flex-direction:column; justify-content:center; gap:2px; }
+.lego-yt-transport button small { font-size:14px; line-height:1.2; }
+.lego-yt-transport button[aria-pressed=true] { color:#b9d9ff!important; }
+.lego-yt[data-playback=playing] .lego-yt-feedback,.lego-yt[data-fill] .lego-yt-crumb { display:none; }
+body[data-os-orientation=landscape] .os-display .lego-yt-screen { width:min(100%,650px); }
+.os-display .glasstube-tabs { padding:5px; border-radius:999px; background:var(--optic-surface); backdrop-filter:var(--optic-blur); }
+body[data-os-scene] .os-display .glasstube-tabs button:not([aria-pressed=true]):not(.device-focus) { background:transparent!important; }
+.os-display .glasstube-tabs button { border-radius:999px; font:500 18px system-ui,sans-serif; min-height:46px; }
+.glasstube-rail { gap:16px; padding:12px 8px 10px; }
+.os-display .glasstube-rail .video-card { flex:0 0 min(236px,46%); }
+.os-display .glasstube-rail .video-tile { padding:0!important; background:transparent!important; }
+.glasstube-rail .video-thumbnail { border-radius:20px; }
+.glasstube-hero { margin-bottom:16px; }
+.os-display .glasstube-hero .video-tile { position:relative; padding:0!important; width:100%; text-align:left; }
+.glasstube-hero .video-thumbnail { width:100%; aspect-ratio:16/8; display:block; object-fit:cover; margin:0; border-radius:24px; }
+.glasstube-hero .glasstube-copy { position:absolute; inset:auto 0 0; padding:24px; border-radius:0 0 24px 24px; background:linear-gradient(transparent,rgba(19,25,40,.9)); }
+.glasstube-section-label { font-size:18px; }

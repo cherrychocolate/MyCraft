@@ -314,3 +314,6 @@ body[data-os-scene] .os-app-orb-icon { backdrop-filter: var(--optic-blur); }
 .handoff-preview:empty { display:none; }
 .handoff-preview p { display:grid; gap:8px; margin:0 0 12px; white-space:pre-wrap; }
 .handoff-preview a { display:inline-block; color:#4833aa; text-decoration:underline; }
+
+body .os-display .os-app-orb-icon { background:transparent!important; backdrop-filter:none!important; }
+.os-display .orb-bilibili .os-app-orb-icon img { width:88%;height:88%; }

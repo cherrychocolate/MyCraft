@@ -1,7 +1,7 @@
 /* Stable application slots with a rolling window of visible rows. */
 (function () {
   const icons = {
-    weather:'weather.svg', reddit:'reddit.png', youtube:'youtube.png'
+    weather:'weather.svg', reddit:'reddit.png', youtube:'youtube.png', bilibili:'bilibili.svg'
   };
   const glyphs = {calendar:'calendar',video:'play',external:'link',custom:'grid'};
   const labels = {weather:'天气',calendar:'课表',reddit:'Reddit',youtube:'GlassTube'};
@@ -29,7 +29,7 @@
       return {id,kind,glyph:glyphs[kind],name:labels[kind] || (release.mode==='prototype' ? '原型' : shortName)};
     });
     for (const entry of window.LegoHandoffs?.entries || []) {
-      real.push({...entry,kind:entry.id,systemPage:entry.id});
+      real.push({...entry,glyph:icons[entry.id]?undefined:entry.glyph,kind:entry.id,systemPage:entry.id});
     }
     if (!window.LegoDisplay?.samples()) return real;
     const result=real.slice(0,20);

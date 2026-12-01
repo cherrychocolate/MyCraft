@@ -1,5 +1,6 @@
 """Server-side Qwen realtime transport. Long-lived credentials never reach clients."""
-import sys,json,time,re
+import sys,json,time,re,threading,hashlib
+from contextlib import closing
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/'.runtime/pythondeps'))
 def address(p):
@@ -7,11 +8,59 @@ def address(p):
  if not re.fullmatch(r'[A-Za-z0-9-]{2,80}',workspace):raise ValueError('实时语音需要 Workspace ID；请在模型配置填写百炼业务空间和区域')
  region='cn-beijing' if p.get('region','cn')=='cn' else 'ap-southeast-1'
  return f'wss://{workspace}.{region}.maas.aliyuncs.com/api-ws/v1/realtime?model='+p['model']
+_warm_lock=threading.Lock()
+_warm=None
+_opening=False
+def warm(p,key,instructions):
+ global _warm,_opening
+ from websockets.sync.client import connect
+ url=address(p)
+ marker=(url,hashlib.sha256(key.encode()).digest(),instructions)
+ with _warm_lock:
+  if _opening or (_warm and _warm[0]==marker):return
+  _opening=True
+ def prepare():
+  global _warm,_opening
+  ws=None
+  try:
+   ws=connect(url,additional_headers={'Authorization':'Bearer '+key},open_timeout=5,close_timeout=1,max_size=2_000_000)
+   end=time.monotonic()+5
+   while json.loads(ws.recv(timeout=max(.001,end-time.monotonic()))).get('type')!='session.created':pass
+   ws.send(json.dumps({'type':'session.update','session':{'modalities':['text'],'turn_detection':None,'instructions':instructions}}))
+   while json.loads(ws.recv(timeout=max(.001,end-time.monotonic()))).get('type')!='session.updated':pass
+   with _warm_lock:
+    old=_warm
+    _warm=(marker,ws)
+   if old:old[1].close()
+   def expire():
+    global _warm
+    with _warm_lock:
+     if not _warm or _warm[1] is not ws:return
+     _warm=None
+    ws.close()
+   timer=threading.Timer(35,expire);timer.daemon=True;timer.start()
+  except Exception:
+   if ws:ws.close()
+  finally:
+   with _warm_lock:_opening=False
+ threading.Thread(target=prepare,daemon=True).start()
+
+def take(url,key,instructions):
+ global _warm
+ marker=(url,hashlib.sha256(key.encode()).digest(),instructions)
+ with _warm_lock:
+  if not _warm or _warm[0]!=marker:return None
+  ws=_warm[1];_warm=None
+  return ws
+
 def text(p,messages,key,on_text=None):
  from websockets.sync.client import connect
  url=address(p);chunks=[];usage={};started=time.monotonic();first=None;deadline=started+75;timing={}
+ instructions='\n'.join(m['content'] for m in messages if m['role']=='system')
+ prepared=take(url,key,instructions)
+ timing['preconnected']=bool(prepared)
  try:
-  with connect(url,additional_headers={'Authorization':'Bearer '+key},open_timeout=15,max_size=2_000_000) as ws:
+  with closing(prepared or connect(url,additional_headers={'Authorization':'Bearer '+key},open_timeout=15,close_timeout=1,max_size=2_000_000)) as ws:
    timing['connectMs']=round((time.monotonic()-started)*1000)
    def event():
     remain=deadline-time.monotonic()
@@ -20,11 +69,12 @@ def text(p,messages,key,on_text=None):
     if e.get('type')=='error':
      err=e.get('error',{});code=err.get('code') or err.get('type','unknown');raise ValueError('百炼实时接口返回 '+str(code)+' · '+str(err.get('message',''))[:200].replace(key,'[REDACTED]'))
     return e
-   while event().get('type')!='session.created':pass
-   timing['sessionCreatedMs']=round((time.monotonic()-started)*1000)
-   ws.send(json.dumps({'type':'session.update','session':{'modalities':['text'],'turn_detection':None,'instructions':'\n'.join(m['content'] for m in messages if m['role']=='system')}}))
-   while event().get('type')!='session.updated':pass
-   timing['sessionUpdatedMs']=round((time.monotonic()-started)*1000)
+   if not prepared:
+    while event().get('type')!='session.created':pass
+    timing['sessionCreatedMs']=round((time.monotonic()-started)*1000)
+    ws.send(json.dumps({'type':'session.update','session':{'modalities':['text'],'turn_detection':None,'instructions':instructions}}))
+    while event().get('type')!='session.updated':pass
+    timing['sessionUpdatedMs']=round((time.monotonic()-started)*1000)
    ws.send(json.dumps({'type':'conversation.item.create','item':{'type':'message','role':'user','content':[{'type':'input_text','text':json.dumps([m for m in messages if m['role']!='system'],ensure_ascii=False)}]}}))
    ws.send(json.dumps({'type':'response.create'}))
    timing['requestSentMs']=round((time.monotonic()-started)*1000)

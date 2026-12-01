@@ -311,6 +311,12 @@ class Handler(BaseHTTPRequestHandler):
    if path in ('/api/models/voice/asr','/api/models/voice/tts'):return self.send(speech_gateway.invoke(server,path.rsplit('/',1)[1],p,profiles,credential,legacy,connections.request))
    if path=='/api/models/agent/memory':return self.send(agent_backend.save_memory(server,p))
    if path=='/api/models/agent/cancel':return self.send(agent_backend.cancel(server,p))
+   if path=='/api/models/agent/warm':
+    selected=chosen({},'chat')
+    if selected['provider']=='Qwen' and 'realtime' in selected['model'].lower():
+     key=credential(selected)
+     if key:qwen_realtime.warm(selected,key,agent_backend.SYSTEM)
+    return self.send({'ok':True})
    if path=='/api/models/agent/stream':
     self.send_response(200);self.send_header('Content-Type','text/event-stream; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Connection','close');self.send_header('Access-Control-Allow-Origin',self.headers.get('Origin',workbench_url()));self.end_headers();self.close_connection=True
     def emit(kind,value):

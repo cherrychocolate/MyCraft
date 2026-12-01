@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Local-only Glasshouse workbench. Python 3.11+, no third-party dependencies."""
 import connections
+import bilibili_connector
+import bilibili_session
 import service_connectors
 import os_backend
 import voice_backend
@@ -94,8 +96,10 @@ class Handler(SimpleHTTPRequestHandler):
  def end_headers(self):
   self.send_header('Cache-Control','no-store');super().end_headers()
  def log_message(self,*args): pass
- def send(self,value,status=200):
-  b=json.dumps(value,ensure_ascii=False).encode(); self.send_response(status); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.end_headers(); self.wfile.write(b)
+ def send(self,value,status=200,headers=None):
+  b=json.dumps(value,ensure_ascii=False).encode(); self.send_response(status); self.send_header('Content-Type','application/json; charset=utf-8'); self.send_header('Cache-Control','no-store');
+  for key,data in (headers or {}).items(): self.send_header(key,data)
+  self.end_headers(); self.wfile.write(b)
  def guard(self):
   host=self.headers.get('Host','')
   if host not in (f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}'): raise ValueError('只允许本地访问')
@@ -104,6 +108,15 @@ class Handler(SimpleHTTPRequestHandler):
  def do_GET(self):
   try:
    self.guard(); path=urllib.parse.urlparse(self.path).path
+   if path=='/api/bilibili/manifest':
+    return bilibili_connector.serve_manifest(self,urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query))
+   if path=='/api/bilibili/media':
+    return bilibili_connector.serve_media(self,urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query))
+   if path.startswith('/api/bilibili/account/'):
+    return self.send(bilibili_connector.account_route(path,urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query),self.headers.get('Cookie')))
+   if path.startswith('/api/bilibili/'):
+    try:return self.send(bilibili_connector.route(path,urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)))
+    except bilibili_connector.BiliUnavailable as exc:return self.send({'error':str(exc),'mode':'unavailable'},502)
    if path=='/api/voice-config':
     cfg=voice_backend.config(next((d for d in docs() if d['id']=='voice-config'),None));return self.send({**cfg,'chatKeyConfigured':bool(SECRETS.get(cfg['provider'])),'speechKeyConfigured':bool(SECRETS.get('QwenSpeech'))})
    if path=='/api/speech-audio':
@@ -133,6 +146,13 @@ class Handler(SimpleHTTPRequestHandler):
    self.guard(); n=int(self.headers.get('Content-Length',0))
    if n>20_000_000: raise ValueError('文件超过20MB')
    p=json.loads(self.rfile.read(n)); path=self.path
+   if path in ('/api/bilibili/login/start','/api/bilibili/login/disconnect'):
+    if self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+     raise ValueError('请从本地模拟器操作登录。')
+    token,_=bilibili_session.get_session(self.headers.get('Cookie'))
+    bilibili_session.disconnect(token)
+    token,result=bilibili_session.start() if path.endswith('start') else ('',{'state':'disconnected'})
+    return self.send(result,headers={'Set-Cookie':f'{bilibili_session.COOKIE_NAME}={token}; Path=/api/bilibili; HttpOnly; SameSite=Strict; Max-Age={28800 if token else 0}'})
    if path=='/api/voice-config':
     old=next((d for d in docs() if d['id']=='voice-config'),{});cfg=voice_backend.config(p)
     if cfg['region'] not in voice_backend.REGIONS or cfg['provider'] not in PROVIDERS:raise ValueError('不支持的供应商或区域')
