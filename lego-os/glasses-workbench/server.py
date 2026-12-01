@@ -116,7 +116,7 @@ class Handler(SimpleHTTPRequestHandler):
     return self.send(bilibili_connector.account_route(path,urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query),self.headers.get('Cookie')))
    if path.startswith('/api/bilibili/'):
     try:return self.send(bilibili_connector.route(path,urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)))
-    except bilibili_connector.BiliUnavailable as exc:return self.send({'error':str(exc),'mode':'unavailable'},502)
+    except bilibili_connector.BiliUnavailable as exc:return self.send(exc.response(),exc.status)
    if path=='/api/voice-config':
     cfg=voice_backend.config(next((d for d in docs() if d['id']=='voice-config'),None));return self.send({**cfg,'chatKeyConfigured':bool(SECRETS.get(cfg['provider'])),'speechKeyConfigured':bool(SECRETS.get('QwenSpeech'))})
    if path=='/api/speech-audio':

@@ -1,7 +1,7 @@
 /* Stable application slots with a rolling window of visible rows. */
 (function () {
   const icons = {
-    weather:'weather.svg', reddit:'reddit.png', youtube:'youtube.png', bilibili:'bilibili.svg'
+    weather:'weather.svg', reddit:'reddit.png', youtube:'youtube-mark.svg', bilibili:'bilibili.svg'
   };
   const glyphs = {calendar:'calendar',video:'play',external:'link',custom:'grid'};
   const labels = {weather:'天气',calendar:'课表',reddit:'Reddit',youtube:'GlassTube'};

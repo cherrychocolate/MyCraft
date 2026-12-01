@@ -15,6 +15,10 @@ function chooseVideo(s,arg){
 }
 function render(d,s){const c=channel(s),feed=data(d,s),store=library(d),items=feed?.items||[],saved=Object.values(store.items).filter(p=>store.saved.includes(key(p))),isSaved=s.route==='saved',list=isSaved?saved:items,post=allVideos(d,s).find(p=>key(p)===s.videoPost),detail=s.route==='video-detail'&&post;
 const b=(text,a,arg='',extra='')=>`<button data-action="${a}" data-arg="${esc(arg)}" ${extra}>${esc(text)}</button>`;
+if(typeof osPage!=='undefined'&&c==='youtube'&&d.videoConfig?.youtubeProvider==='official'){
+ const id=detail&&/^[A-Za-z0-9_-]{11}$/.test(post.id)?'?video='+post.id:'';
+ return '<div class="lego-source-host"><iframe data-glass-source title="GlassTube" allow="autoplay; encrypted-media; fullscreen" src="/glasstube/'+id+'"></iframe></div>';
+}
 if(detail&&post.sourcePlatform==='youtube'&&/^[a-zA-Z0-9_-]{11}$/.test(post.id)&&embed(post)&&window.LegoYouTubePlayer){
  const queue=playlist(d,s), index=queue.findIndex(x=>key(x)===s.videoPost);
  const hasNext=index>=0&&(index<queue.length-1||(s.videoTab==='search'&&d.videoConfig?.youtubeProvider==='official'&&!!feed?.nextPageToken));
@@ -94,5 +98,11 @@ function markWatched(id, position){
  const p=allVideos(i.doc,i.s).find(item=>key(item)===i.s.videoPost);if(!p)return;const l=library(i.doc),k=key(p);if(position!==undefined){if(!l.history[k])return;l.history[k].position=position;osSaveBusiness(i);return;}const old=l.history[k];delete l.history[k];l.history[k]={...p,position:old?.position||0};
  const entries=Object.keys(l.history);while(entries.length>60)delete l.history[entries.shift()];osSaveBusiness(i);
 }
+if(typeof osPage!=='undefined')window.LegoGlassSource={
+ item(id){const i=osInstance(osActive);return i&&allVideos(i.doc,i.s).find(p=>p.id===id);},
+ async search(query){return connectorAPI('youtube/search',{query,ranking:'relevance',maxResults:12});},
+ key(key){if(document.querySelector('.lego-voice-panel,.os-overlay,#modal[open]'))return false;return !!document.querySelector('[data-glass-source]')?.contentWindow?.LegoSourceControls?.key(key);},
+ leave(key){if(key==='Home')window.LegoGamepad?.home();else window.LegoGamepad?.back();}
+};
 window.VideoHub={render,embed,key,data,playFromAssistant,markWatched};
 })();

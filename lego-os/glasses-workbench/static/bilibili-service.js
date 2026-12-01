@@ -13,7 +13,10 @@ const discovery = BilibiliDiscovery.create(localStorage, [
   {id:'BV1EY4y1A7tJ',cover:'https://i0.hdslb.com/bfs/storyff/n220808qn1h3omq45ryar33phqhc87v2_firsti.jpg',title:'全球趣事儿大揭秘 · TED-Ed 英语科普',author:'惊叹号的英语世界',topic:'知识与科技',reason:'多分集科普 · 按集观看'},
   {id:'BV1Dd1HzVENm',cover:'https://i0.hdslb.com/bfs/storyff/_00001zjldottrusbp2q5q2xb1a35awb_firsti.jpg',title:'【毕导】最对味的一集！如何放出无声的屁？响屁不臭臭屁不响是真的吗？',author:'毕导',duration:754,topic:'知识与科技',reason:'用实验回答一个日常问题'}
 ].map(v => ({...v,mode:'official',url:'https://www.bilibili.com/video/'+v.id})));
+let feed = {items:[], categories:new Map(), busy:false, error:''};
+const CATEGORY_BATCH = 5;
 let searchSession = {query:'',mode:'live',items:[],error:'',notice:''};
+let searchResult = null, searchFilter = 'all', lastSearchResult = null, lastSearchFilter = 'all';
 let viewTitle = '', account = 'disconnected', qr = '', pollTimer, stream = null;
 let loginMessage = '';
 let dashPlayer = null;
@@ -22,7 +25,7 @@ const read=()=>{try{return JSON.parse(localStorage.getItem('lego-bilibili-v1')||
 const saved=read();let state={route:'home',panel:'',mode:'demo',items:samples,query:'',selected:samples[0],busy:false,error:'',notice:'',rate:[.5,.75,1,1.25,1.5,2].includes(saved.rate)?saved.rate:1,mirror:!!saved.mirror,subtitle:saved.subtitle!==false,danmaku:!!saved.danmaku,curated:!!saved.curated,history:saved.history||{},cache:[],cacheBusy:false,cacheError:'',offline:false,part:1};
 let media=null,mediaID='',mediaURL='',generation=0,lastSave=0;const stack=[],focusMemory=new Map(),scrollMemory=new Map(),browseHeights=new Map();
 function persist(){try{localStorage.setItem('lego-bilibili-v1',JSON.stringify({rate:state.rate,mirror:state.mirror,subtitle:state.subtitle,danmaku:state.danmaku,curated:state.curated,history:state.history}))}catch{state.notice='浏览器未能保存观看设置。'}}
-const scope=()=>state.route+':'+(state.route==='shelf'?viewTitle+':':'')+state.panel;
+const scope=()=>state.route+':'+(['shelf','topic'].includes(state.route)?viewTitle+':':'')+state.panel;
 const active=()=>osPage==='bilibili';
 const button=(id,label,extra='')=>`<button type="button" data-bili-id="${H(id)}" ${extra}>${H(label)}</button>`;
 const icons = {
@@ -30,6 +33,7 @@ const icons = {
   pause:'<path d="M9 5v14M16 5v14" stroke-width="3"/>',
   rewind:'<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/>',
   forward:'<path d="M20 10a8 8 0 1 0-2 8m2-14v6h-6"/>',
+  heart:'<path d="M20.8 8.6c0 4.2-8.8 9.4-8.8 9.4S3.2 12.8 3.2 8.6a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z"/>',
   list:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 14h7"/>',
   chat:'<path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3zM8 8h8m-8 5h5"/>',
   settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="7"/>',
@@ -40,6 +44,9 @@ const icons = {
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   fullscreen:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
   minimize:'<path d="M4 9h5V4m11 5h-5V4M4 15h5v5m11-5h-5v5"/>',
+  up:'<path d="m5 15 7-7 7 7"/>',
+  down:'<path d="m5 9 7 7 7-7"/>',
+  bookmark:'<path d="M6 4h12v16l-6-4-6 4z"/>',
   history:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 };
 function icon(name) {
@@ -49,30 +56,124 @@ function iconButton(id,label,symbol,extra='',caption='') {
   return `<button type="button" class="bili-icon-button" data-bili-id="${H(id)}" aria-label="${H(label)}" title="${H(label)}" ${extra}>${icon(symbol)}${caption?`<span>${H(caption)}</span>`:''}</button>`;
 }
 const selected=()=>state.selected;
-function officialWatchUrl(video) {
-  const url = new URL(video.url);
-  const progress = discovery.resume(video.id, state.history);
-  if (state.part > 1) url.searchParams.set('p', state.part);
-  if (progress && !progress.finished && (!progress.part || progress.part === state.part) && progress.position > 1) {
-    url.searchParams.set('t', Math.floor(progress.position));
-  }
-  return url.href;
-}
-
 const scrollArea=()=>document.querySelector('.bili-browse-scroll')||document.querySelector('.bili-body');
 function remember(){if(!active())return;const key=document.activeElement?.dataset?.biliId;if(key)focusMemory.set(scope(),key);scrollMemory.set(scope(),scrollArea()?.scrollTop||0)}
 function focus(id){const el=[...document.querySelectorAll('.bili-app [data-bili-id]')].find(e=>e.dataset.biliId===id&&!e.disabled&&!e.closest('[inert]'));if(el&&!window.LegoGamepad?.focusElement?.(el)){document.querySelectorAll('.device-focus').forEach(e=>e.classList.remove('device-focus'));el.classList.add('device-focus');el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});}}
-function draw(defaultID){renderOS();requestAnimationFrame(()=>{if(!active())return;const sheet=document.querySelector('.bili-sheet');focus(defaultID||focusMemory.get(scope())||(sheet?sheet.querySelector('[data-bili-id]')?.dataset.biliId:document.querySelector('.bili-app [data-focus-default]')?.dataset.biliId)||'back')})}
-function go(route, render = true, origin){if(state.route==='search'){const {query,mode,items,error,notice}=state;searchSession={query,mode,items,error,notice};}generation++;state.busy=false;remember();stack.push({focus:origin||focusMemory.get(scope()),route:state.route,selected:state.selected,part:state.part,items:state.items,query:state.query,mode:state.mode,offline:state.offline,viewTitle,stream,folders:state.folders,error:state.error,notice:state.notice});state.route=route;state.panel='';state.error='';state.notice='';if(route!=='player')media?.pause?.();if(render)draw();}
-function back(){if(!active())return false;if(immersive&&!state.panel){setImmersive(false);return true;}if(state.panel){if(state.panel==='danmaku'){state.panel='danmaku-options';draw('danmaku');return true}if(state.panel==='login')stopPoll();state.panel='';draw(focusMemory.get(scope())||'settings');return true}if(stack.length){generation++;state.busy=false;remember();media?.pause?.();const {focus:origin,...previous}=stack.pop();Object.assign(state,previous);viewTitle=previous.viewTitle;stream=previous.stream;draw(origin);return true}osNavigate('center');return true}
+function draw(defaultID){
+  renderOS();
+  requestAnimationFrame(()=>{
+    if(!active())return;
+    const available = [...document.querySelectorAll('.bili-app [data-bili-id]')]
+      .filter(element => !element.disabled && !element.closest('[inert]') && element.getClientRects().length);
+    const target = available.find(element => element.dataset.biliId === (defaultID || focusMemory.get(scope()))) ||
+      available.find(element => element.hasAttribute('data-focus-default')) || available[0];
+    if(target)focus(target.dataset.biliId);
+  });
+}
+function go(route, render = true, origin){if(shortRoute()&&route!=='shorts'){clearTimeout(shortsNavTimer);shortToast('');shortToast('','intro');endShortGesture();if(media?.tagName==='VIDEO')saveProgress(media,selected().id,1);}if(state.route==='search'){const {query,mode,items,error,notice}=state;searchSession={query,mode,items,error,notice};lastSearchResult=searchResult;lastSearchFilter=searchFilter;}generation++;state.busy=false;remember();stack.push({focus:origin||focusMemory.get(scope()),route:state.route,selected:state.selected,part:state.part,items:state.items,query:state.query,mode:state.mode,offline:state.offline,viewTitle,stream,searchResult,searchFilter,folders:state.folders,error:state.error,notice:state.notice});state.route=route;state.panel='';state.error='';state.notice='';if(route!=='player')media?.pause?.();if(render)draw();}
+function back(){if(!active())return false;if(shortRoute())return shortBack();if(immersive&&!state.panel){setImmersive(false);return true;}if(state.panel){if(state.panel==='danmaku'){state.panel='danmaku-options';draw('danmaku');return true}if(state.panel==='login')stopPoll();if(state.panel==='library-tools'){state.panel='';draw('library-tools');return true;}if(state.panel==='danmaku-options'){state.panel='settings';draw('danmaku-options');return true;}state.panel='';draw(focusMemory.get(scope())||'settings');return true}if(stack.length){if(state.route==='player'&&!state.busy&&media?.tagName==='VIDEO')saveProgress(media,selected().id,state.part);generation++;state.busy=false;remember();media?.pause?.();const {focus:origin,searchResult:previousSearch,searchFilter:previousFilter,...previous}=stack.pop();Object.assign(state,previous);viewTitle=previous.viewTitle;stream=previous.stream;searchResult=previousSearch;searchFilter=previousFilter;draw(origin);return true}osNavigate('center');return true}
 function showPanel(panel, initialFocus){remember();state.panel=panel;draw(initialFocus)}
-async function request(path,post=false){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9500);try{const r=await fetch('/api/bilibili/'+path,{signal:controller.signal,...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})});const d=await r.json();if(!r.ok)throw Error(d.error||'读取失败');return d}finally{clearTimeout(timer)}}
-async function loadLive(search=false){const gen=++generation;state.mode='live';state.busy=true;state.error='';state.items=[];draw();try{const data=await request(search?'search?q='+encodeURIComponent(state.query):'home');if(gen!==generation)return;state.items=data.items;state.notice='游客公开内容 · 非个性化推荐'}catch(e){if(gen!==generation)return;state.error=e.name==='AbortError'?'读取超时，请重试或在官方页面继续。':e.message;if(search){state.items=discovery.search(state.query);if(state.items.length)state.notice='以下是本机片库的匹配视频。'}}finally{if(gen===generation){state.busy=false;if(active())draw(search&&state.items.length?'video:'+state.items[0].id:undefined)}}}
-async function detail(id, direct = false) {
-  const item = state.items.find(x=>x.id===id) || discovery.find(id) || samples.find(x=>x.id===id);
+async function request(path,post=false){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9500);try{const r=await fetch('/api/bilibili/'+path,{signal:controller.signal,cache:'no-store',...(post?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'读取失败'),{reason:d.reason,retryAfter:d.retryAfter});return d}finally{clearTimeout(timer)}}
+async function loadSearch() {
+  const gen = ++generation;
+  state.mode='live';
+  state.busy=true;
+  state.error='';
+  state.notice='';
+  state.items=[];
+  searchResult=null;
+  draw();
+  try {
+    const result = await request('search?q='+encodeURIComponent(state.query));
+    if(gen!==generation) return;
+    state.items=result.items;
+    searchResult=result;
+  } catch(error) {
+    if(gen!==generation) return;
+    state.error=error.name==='AbortError'?'读取超时，请重试。':error.message;
+    const query=state.query.toLowerCase();
+    const loaded=[...feed.items,...[...feed.categories.values()].flatMap(category=>category.items)];
+    const matches=loaded.filter(video=>[video.title,video.author,video.topic,video.id]
+      .some(field=>String(field||'').normalize('NFKC').toLowerCase().includes(query)));
+    state.items=[...new Map([...discovery.search(state.query),...matches].map(video=>[video.id,video])).values()];
+    if(state.items.length){state.error='';state.notice='实时搜索暂不可用，以下是已加载视频中的匹配结果。';}
+  } finally {
+    if(gen===generation){state.busy=false;if(active())draw();}
+  }
+}
+const isFeed = () => ['home','featured'].includes(state.route);
+async function refreshFeed() {
+  if (feed.busy) return;
+  remember();
+  feed.busy = true;
+  feed.error = '';
+  draw();
+  try {
+    const data = await request('home');
+    feed.items = [...new Map(data.items.map(video => [video.id, video])).values()];
+    feed.categories = new Map();
+    for (const video of data.categoryItems || data.items) {
+      const topic = video.topic || '其他';
+      if (!feed.categories.has(topic)) feed.categories.set(topic,{items:[],count:CATEGORY_BATCH,page:data.categoryPage??null});
+      const shelf = feed.categories.get(topic);
+      if (!shelf.items.some(item=>item.id===video.id)) shelf.items.push(video);
+    }
+    if (data.stale) feed.error='暂时无法读取实时热门，正在显示最近保存的热门列表。';
+  } catch (error) {
+    feed.error = error.name === 'AbortError' ? '读取 B 站热门超时' : error.message;
+  } finally {
+    feed.busy = false;
+    if (active() && isFeed()) { remember(); draw(); }
+  }
+}
+function relatedVideos() {
+  const video = selected();
+  return (video.related?.length ? video.related : video.mode==='demo'?samples:feed.items)
+    .filter(item => item.id !== video.id).slice(0,20);
+}
+function cardVideo(key) {
+  const id = key.split(':').at(-1);
+  if (key.startsWith('search-video:')) {
+    return state.items.find(video=>video.id===id)||(searchResult?.creators||[])
+      .flatMap(creator=>creator.items).find(video=>video.id===id);
+  }
+  if (key.startsWith('topic-video:')) return topicPages.get(viewTitle)?.items.find(video=>video.id===id);
+  if (key.startsWith('library:')) return catalog(id);
+  if (key.startsWith('related:')) return relatedVideos().find(video => video.id === id);
+  if (key.startsWith('category:')) return feed.categories.get(key.slice(9,key.lastIndexOf(':')))?.items.find(video=>video.id===id);
+  if (key.startsWith('hot:')) return feed.items.find(video => video.id === id);
+  return state.items.find(video => video.id === id) || catalog(id);
+}
+let menuVideo;
+function openCardMenu(target) {
+  const video = cardVideo(target.dataset.biliId);
+  if (!video) return false;
+  menuVideo = video;
+  focus(target.dataset.biliId);
+  showPanel('card-menu','menu-watch');
+  return true;
+}
+function openRecommendation(id) {
+  return detail(id, true, relatedVideos().find(video => video.id === id), true);
+}
+async function detail(id, direct = false, recommendation, replace = false) {
+  const item = recommendation || state.items.find(x=>x.id===id) || feed.items.find(x=>x.id===id) || discovery.find(id) || samples.find(x=>x.id===id);
   if (!item) return;
-  go(direct ? 'player' : 'detail',false,direct?'video:'+id:undefined);
-  state.selected = item;
+  if (state.route === 'player') {
+    if (media?.tagName === 'VIDEO') saveProgress(media, selected().id, state.part);
+    release();
+    immersive = false;
+  }
+  if (replace) {
+    generation++;
+    state.panel = '';
+    state.error = '';
+    state.notice = '';
+    scrollMemory.delete(scope());
+  } else {
+    go(direct ? 'player' : 'detail', false);
+  }
+  state.selected = {...item};
   state.part = discovery.resume(id,state.history)?.part || 1;
   state.offline = false;
   stream = null;
@@ -80,54 +181,314 @@ async function detail(id, direct = false) {
   autoStart = direct;
   draw(direct ? 'toggle' : 'watch');
   if (item.mode !== 'official') return;
-  if(direct)return watchVideo(false,true);
   const gen = ++generation;
   const q = encodeURIComponent(id);
+  request('related?id='+q).then(result => {
+    if (selected().id !== id || !['detail','player'].includes(state.route)) return;
+    state.selected.related = result.items;
+    const track = document.querySelector('#bili-related');
+    if (track && result.items.length) {
+      const focused = document.activeElement?.dataset.biliId;
+      const wasFocused = track.contains(document.activeElement);
+      track.outerHTML = recommendationShelf();
+      if (wasFocused) focus(relatedVideos().some(video => 'related:'+video.id===focused) ?
+        focused : document.querySelector('#bili-related [data-bili-id]')?.dataset.biliId || 'back');
+    }
+  }).catch(() => {});
   const [metadata, parts] = await Promise.allSettled([request('video?id='+q), request('parts?id='+q)]);
   if (gen !== generation) return;
-  const next = {...item, ...(metadata.value?.item || {})};
+  const next = {...state.selected, ...(metadata.value?.item || {})};
   if (parts.value?.parts?.length) next.parts = parts.value.parts;
   if (!next.parts?.some(part => part.page === state.part)) state.part = 1;
   if (discovery.find(id) && metadata.value?.item) {
     try { discovery.remember(next, {title: item.title === id ? '' : item.title}); } catch { /* Read-only browsing remains usable. */ }
   }
   state.selected = next;
+  if(direct)return watchVideo(false,true);
   draw();
 }
-const baseline=new URLSearchParams(location.search).get('startup')==='baseline';
-const startupProfile=new URLSearchParams(location.search).get('startup');
-const benchmark=!!startupProfile;
-let startupTimer;
+const shortRoute = () => state.route==='shorts';
+const playingRoute = () => state.route==='player'||shortRoute();
+let shorts = {items:[],index:-1,page:1};
+let shortsNavTimer, shortGesture, skipShortClickUntil=0;
+const shortsToastTimers = new Map();
+
+function shortToast(message, kind='hint') {
+  clearTimeout(shortsToastTimers.get(kind));
+  shorts[kind]=message;
+  const toast=document.querySelector('[data-short-toast="'+kind+'"]');
+  if(toast)toast.textContent=message;
+  if(message)shortsToastTimers.set(kind,setTimeout(()=>shortToast('',kind),5000));
+  else shortsToastTimers.delete(kind);
+}
+
+function shortNavigation(show) {
+  shorts.nav=show;
+  clearTimeout(shortsNavTimer);
+  const nav=document.querySelector('.bili-shorts-nav');
+  if(nav) nav.hidden=!show;
+  if(show) {
+    shortToast('');
+    focus('shorts');
+    shortsNavTimer=setTimeout(()=>{
+      if(shortRoute()) {
+        shortNavigation(false);
+        shortToast('按 Esc 唤醒导航栏');
+      }
+    },5000);
+  } else if(nav?.contains(document.activeElement)) focus('short-stage');
+}
+function shortMenu(show) {
+  shortNavigation(false);
+  shorts.menu=show;
+  if(show)shortToast('','intro');
+  shortToast(show?'按 Esc 隐藏功能菜单':'按 Esc 唤醒导航栏');
+  const menu=document.querySelector('.bili-short-menu');
+  if(menu) menu.hidden=!show;
+  document.querySelector('[data-bili-id="short-stage"]')?.setAttribute('aria-expanded',String(show));
+  if(show) {
+    const first=menu?.querySelector('[data-bili-id="short-next"]:not(:disabled)')||menu?.querySelector('button:not(:disabled)');
+    focus(first?.dataset.biliId||'short-stage');
+  } else focus('short-stage');
+}
+function shortBack() {
+  endShortGesture();
+  if(shorts.menu)shortMenu(false);
+  else shortNavigation(true);
+  return true;
+}
+function currentShort() {
+  return shorts.items[shorts.index];
+}
+async function openShorts() {
+  go('shorts',false);
+  release();
+  stream=null;
+  shorts={items:[],index:-1,page:1,nav:true,menu:false};
+  state.notice='';
+  draw('shorts');
+  shortNavigation(true);
+  await moveShort(1);
+}
+async function moveShort(step) {
+  const feed=shorts;
+  if(!shortRoute()||feed.loading) return;
+  const next=feed.index+step;
+  if(next<0)return;
+  if(next>=feed.items.length&&feed.page!==null) {
+    feed.loading=true;
+    showShortStatus('正在加载短视频…');
+    try {
+      while(next>=feed.items.length&&feed.page!==null) {
+        const result=await request('shorts?page='+feed.page);
+        if(!shortRoute()||shorts!==feed)return;
+        const existing=new Set(feed.items.map(video=>video.id));
+        for(const video of result.items) {
+          if(existing.has(video.id))continue;
+          existing.add(video.id);
+          feed.items.push(video);
+        }
+        feed.page=Number.isInteger(result.nextPage)&&result.nextPage>feed.page?result.nextPage:null;
+      }
+    } catch {
+      showShortStatus('短视频暂时无法加载。');
+      return;
+    } finally { feed.loading=false; }
+  }
+  if(!shortRoute()||shorts!==feed)return;
+  if(next>=feed.items.length){showShortStatus('没有更多短视频。');return;}
+  endShortGesture();
+  if(media?.tagName==='VIDEO'&&currentShort())saveProgress(media,currentShort().id,1);
+  feed.index=next;
+  state.selected=currentShort();
+  state.part=1;
+  state.offline=false;
+  await watchVideo(false,true);
+}
+function showShortStatus(message) {
+  const status=document.querySelector('#bili-play-status');
+  if(status) status.textContent=message;
+}
+const shortActions = [
+  ['short-like','heart','喜欢','取消喜欢',video=>discovery.hasLike(video.id),video=>discovery.toggleLike(video)],
+  ['short-save','bookmark','收藏','取消收藏',video=>discovery.hasFavorite(video.id),video=>discovery.toggleFavorite(video)],
+  ['short-follow','user','关注','取消关注',video=>discovery.follows(video.creatorId),video=>discovery.toggleFollow(video.creatorId)]
+];
+function shortAction(action, button) {
+  const video=currentShort();
+  if(!video||action[0]==='short-follow'&&!video.creatorId)return;
+  try { action[5](video); }
+  catch { showShortStatus('浏览器未能保存此操作。');return; }
+  const isOn=action[4](video);
+  button.setAttribute('aria-pressed',String(isOn));
+  button.setAttribute('aria-label',isOn?action[3]:action[2]);
+  button.title=isOn?action[3]:action[2];
+}
+function shortsView() {
+  const video=currentShort();
+  const failure=video&&!state.busy&&!stream;
+  return `<div class="bili-shorts-nav" ${shorts.nav?'':'hidden'}>${sectionBar('shorts')}</div>
+    <div class="bili-shorts-view" role="region" aria-label="短视频播放器">
+      <div class="bili-media-mount"></div>
+      <button class="bili-short-stage" data-bili-id="short-stage" data-focus-default type="button"
+        aria-label="显示短视频操作" aria-controls="bili-short-menu" aria-expanded="${!!shorts.menu}"></button>
+      <p class="bili-short-status" id="bili-play-status" role="status">${state.busy?'正在加载…':failure?H(state.notice):''}</p>
+      ${failure?['not-found','no-stream'].includes(state.playError)
+        ?button('short-skip','下一条','class="bili-short-retry"')
+        :button('short-retry','重试播放','class="bili-short-retry"'):''}
+      ${!video?button('short-reload','加载短视频','class="bili-short-retry"'):''}
+      ${video?`<div class="bili-short-info"><strong>${H(video.author)}</strong><h1>${H(video.title)}</h1>
+        <progress id="bili-progress-bar" max="1" value="0" aria-label="播放进度"></progress></div>`:''}
+      <aside id="bili-short-menu" class="bili-short-menu" aria-label="短视频操作" ${shorts.menu?'':'hidden'}>
+        ${iconButton('short-prev','上一条','up',shorts.index<=0?'disabled':'')}
+        ${iconButton('short-next','下一条','down',shorts.index+1>=shorts.items.length&&shorts.page===null?'disabled':'')}
+        ${video?shortActions.map(([id,symbol,off,on,active])=>{
+          const unavailable=id==='short-follow'&&!video.creatorId;
+          return iconButton(id,active(video)?on:off,symbol,`aria-pressed="${active(video)}" ${unavailable?'disabled':''}`);
+        }).join(''):''}
+      </aside>
+      <span class="bili-short-speed" hidden>2×</span>
+      <div class="bili-short-toasts">
+        <p class="bili-short-toast" data-short-toast="intro" role="status">${H(shorts.intro||'')}</p>
+        <p class="bili-short-toast" data-short-toast="hint" role="status">${H(shorts.hint||'')}</p>
+      </div>
+    </div>`;
+}
+function startShortGesture(target, event) {
+  if(shorts.menu)return;
+  endShortGesture();
+  const gesture={target,pointer:event.pointerId,x:event.clientX,y:event.clientY};
+  gesture.timer=setTimeout(()=>{
+    if(!shortRoute()||shortGesture!==gesture||media?.tagName!=='VIDEO')return;
+    gesture.video=media;
+    gesture.rate=media.playbackRate;
+    media.playbackRate=2;
+    const indicator=document.querySelector('.bili-short-speed');
+    if(indicator)indicator.hidden=false;
+  },450);
+  shortGesture=gesture;
+}
+function endShortGesture() {
+  if(!shortGesture)return null;
+  const gesture=shortGesture;
+  clearTimeout(gesture.timer);
+  if(gesture.video===media&&media)media.playbackRate=gesture.rate;
+  const indicator=document.querySelector('.bili-short-speed');
+  if(indicator)indicator.hidden=true;
+  shortGesture=null;
+  return gesture;
+}
+function shortSwipe(dx,dy) {
+  if(Math.abs(dy)>Math.abs(dx))void moveShort(dy<0?1:-1);
+  else if(!shorts.menu)skip(dx<0?'rewind':'forward');
+}
+document.addEventListener('pointerdown',event=>{
+  const stage=event.target.closest?.('.bili-short-stage');
+  if(!shortRoute()||!stage||event.button!==0)return;
+  if(shorts.menu) {
+    endShortGesture();
+    shortGesture={target:stage,pointer:event.pointerId,x:event.clientX,y:event.clientY};
+  } else startShortGesture(stage,event);
+  stage.setPointerCapture(event.pointerId);
+});
+document.addEventListener('pointermove',event=>{
+  const g=shortGesture;
+  if(g?.pointer===event.pointerId&&(Math.abs(event.clientX-g.x)>10||Math.abs(event.clientY-g.y)>10))clearTimeout(g.timer);
+});
+document.addEventListener('pointerup',event=>{
+  if(shortGesture?.pointer!==event.pointerId)return;
+  const gesture=endShortGesture();
+  const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;
+  if(gesture.video||Math.max(Math.abs(dx),Math.abs(dy))>35) {
+    skipShortClickUntil=performance.now()+400;
+    if(!gesture.video)shortSwipe(dx,dy);
+  }
+});
+document.addEventListener('pointercancel',event=>{
+  if(shortGesture?.pointer===event.pointerId)endShortGesture();
+});
+window.addEventListener('blur',endShortGesture);
+document.addEventListener('wheel',event=>{
+  if(!shortRoute()||!event.target.closest?.('.bili-shorts-view')||Math.abs(event.deltaY)<15)return;
+  if(performance.now()<(shorts.wheelAt||0)+450)return;
+  shorts.wheelAt=performance.now();
+  void moveShort(event.deltaY>0?1:-1);
+},{passive:true});
+document.addEventListener('contextmenu',event=>{
+  if(shortRoute()&&event.target.closest?.('.bili-short-stage'))event.preventDefault();
+});
+document.addEventListener('keydown',event=>{
+  if(!shortRoute()||event.target.closest?.('.bili-shorts-nav,.bili-short-menu'))return;
+  if(event.key==='Enter'&&event.target.matches?.('.bili-short-stage')) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if(!event.repeat&&!shorts.menu)startShortGesture(event.target,event);
+    return;
+  }
+  if(shorts.menu||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if(event.key==='ArrowUp'||event.key==='ArrowDown') {
+    if(!event.repeat)void moveShort(event.key==='ArrowDown'?1:-1);
+  } else skip(event.key==='ArrowLeft'?'rewind':'forward');
+},true);
+document.addEventListener('keyup',event=>{
+  if(event.key!=='Enter'||!shortRoute()||!shortGesture||shortGesture.pointer!==undefined)return;
+  const gesture=endShortGesture();
+  if(!gesture.video)gesture.target.click();
+});
+
 let autoStart = false;
 let immersive = false;
+let playbackCooldownUntil = 0;
 async function watchVideo(preferMp4 = false, autoplay = false) {
-  if (state.route !== 'player') go('player',false);
+  if (!playingRoute()) go('player',false);
+  else remember();
   autoStart = autoplay;
+  state.notice = '';
+  if (playingRoute() && selected().mode!=='demo') release();
   stream = null;
+  state.playError = '';
   if (selected().mode === 'demo') { draw('toggle'); return; }
   const gen = ++generation;
   state.busy = true;
   draw();
   try {
-    const address='id='+encodeURIComponent(selected().id)+'&page='+state.part;
-    const started=performance.now();
-    const result = await request('play?'+address+(baseline?'&startup=baseline':'')+((startupProfile==='mp4' || preferMp4 || !window.dashjs || !window.MediaSource)?'&format=mp4':''));
+    const path='play?id='+encodeURIComponent(selected().id)+'&page='+state.part+
+      ((preferMp4||!window.dashjs||!window.MediaSource)?'&format=mp4':'');
+    const cooldown=Math.ceil((playbackCooldownUntil-Date.now())/1000);
+    if(cooldown>0) throw Object.assign(Error('B 站请求过于频繁，请在 '+cooldown+' 秒后重试。'),{reason:'rate-limited'});
+    let result;
+    try {
+      result=await request(path);
+    } catch(error) {
+      if(error.reason!=='upstream-unavailable'||gen!==generation)throw error;
+      await new Promise(resolve=>setTimeout(resolve,650));
+      if(gen!==generation)return;
+      result=await request(path);
+    }
     if (gen === generation) {
+      stream = {...result, captionCues:result.captionCues||[]};
       if(Array.isArray(result.parts)&&result.parts.length)state.selected={...selected(),parts:result.parts};
-      stream = {captionCues:[],...result, started, sourceMs:Math.round(performance.now()-started)};
-      const current=stream;
-      const loadCaptions=()=>request('captions?'+address).then(({captionCues})=>{
-        if(stream===current){current.captionCues=captionCues;updateMedia();}
-      }).catch(()=>{});
-      current.loadCaptions=loadCaptions;
+      const current=stream,address='id='+encodeURIComponent(selected().id)+'&page='+state.part;
+      current.loadCaptions=()=>request('captions?'+address).then(r=>{if(stream===current){current.captionCues=r.captionCues||[];updateMedia();}}).catch(()=>{});
       discovery.remember(selected());
     }
   } catch (error) {
-    if (gen === generation) state.notice = (error.name==='AbortError'?'获取播放源超时。':error.message||'设备播放器暂不可用。')+' 可用 B 站播放器或打开原站。';
+    if (gen === generation) {
+      state.playError=error.reason||'';
+      if(error.reason==='rate-limited'&&Number.isFinite(error.retryAfter)){
+        playbackCooldownUntil=Date.now()+error.retryAfter*1000;
+        state.notice='B 站请求过于频繁，请在 '+error.retryAfter+' 秒后重试。';
+      } else if(['not-found','no-stream'].includes(error.reason)&&shortRoute()){
+        state.notice='这条视频暂不可用，可以切换到下一条。';
+      } else state.notice=error.reason?error.message:'暂时无法加载播放源，请重试。';
+    }
   } finally {
     if (gen === generation) {
       state.busy = false;
-      draw(stream ? 'toggle' : 'retry-source');
+      if(shortRoute())draw(shorts.menu?'short-next':shorts.nav?'shorts':'short-stage');
+      else draw(state.panel ? undefined : stream ? 'toggle' : 'retry-play');
     }
   }
 }
@@ -267,7 +628,7 @@ function loadVisibleCovers(body) {
     if(event.target.matches('.bili-cover img'))event.target.remove();
   },true);
 }
-function cards(items) {
+function cards(items, prefix = 'video:') {
   return items.map((video,index)=>{
     const resume=discovery.resume(video.id,state.history);
     const hasProgress=resume&&!resume.finished&&resume.position>1;
@@ -276,7 +637,7 @@ function cards(items) {
       Math.min(100,Math.floor(100*resume.position/total)):0;
     const art=coverArt(video.cover || discovery.find(video.id)?.cover,video.mode==='demo'?'':video.id,
       typeof video.duration==='string'&&/^\d+(?::\d{2}){1,2}$/.test(video.duration)?video.duration:video.duration>0?time(video.duration):'',video.parts?.length||0,percent);
-    return `<button type="button" class="bili-video-card" data-bili-id="video:${H(video.id)}" ${index===0?'data-focus-default':''}>
+    return `<button type="button" class="bili-video-card" data-bili-id="${H(prefix+video.id)}" ${prefix==='video:'&&index===0?'data-focus-default':''}>
       ${art}
       <span class="bili-card-copy"><strong>${H(video.title)}</strong><small>${H(video.author ? 'UP '+video.author : '')}${video.topic&&video.topic!=='未分类'?' · '+H(video.topic):''}</small>
       ${hasProgress||discovery.hasLater(video.id)?`<span class="bili-card-badges">${hasProgress?`<em>P${resume.part||1} · 已看至 ${time(resume.position)}</em>`:''}
@@ -285,39 +646,243 @@ function cards(items) {
   }).join('');
 }
 function currentSection() {
-  if(state.route==='shelf'&&viewTitle==='推荐')return 'featured';
-  return ({home:'recent',search:'search',connect:'connect'})[state.route];
+  return ({home:'recent',featured:'featured',topics:'topics',connect:'connect',search:'search'})[state.route];
 }
 function sectionBar(selectedTab) {
-  const tabs=[['recent','继续看'],['featured','推荐'],['search','搜索'],['connect','我的']];
+  const tabs=[['shorts','短视频'],['recent','首页'],['featured','为你推荐'],['topics','主题'],['connect','片库'],['search','搜索']];
   return `<nav class="bili-section-bar" aria-label="B 站服务">
     ${tabs.map(([id,label])=>button(id,label,id===selectedTab?'aria-current="page" data-focus-default':'')).join('')}
   </nav>`;
 }
-function header(title,sub=''){return `<header class="bili-head"><div><h1>${H(title)}</h1></div></header>${sub?`<p class="bili-kicker">${H(sub)}</p>`:''}`}
-function status(){return `${state.busy?'<p role="status" class="bili-note">正在读取 B 站公开内容…</p>':''}${state.error?`<div class="bili-alert" role="status">${H(state.error)}${button('retry','重新读取')}${state.route==='search'&&state.query?` <a data-bili-id="official-search" href="https://search.bilibili.com/all?keyword=${encodeURIComponent(state.query)}" target="_blank" rel="noopener">在 B 站搜索 ↗</a>`:''}</div>`:''}${state.notice?`<p class="bili-note" role="status">${H(state.notice)}</p>`:''}`}
-let homeOrder;
+function header(title,sub=''){return `<header class="bili-head"><div><small>bilibili / LEGO OS</small><h1>${H(title)}</h1></div>${iconButton('back','返回上一页','back')}</header>${sub?`<p class="bili-kicker">${H(sub)}</p>`:''}`}
+function status(){return `${state.busy?'<p role="status" class="bili-note">正在读取 B 站公开内容…</p>':''}${state.error?`<div class="bili-alert" role="status">${H(state.error)}${button('retry','重新读取')}</div>`:''}${state.notice?`<p class="bili-note" role="status">${H(state.notice)}</p>`:''}`}
+function feedStatus() {
+  return `<div class="bili-feed-status">
+    ${feed.error?`<span role="status">${H(feed.error)}</span>`:''}
+    ${!feed.busy&&!feed.error&&!feed.items.length?'<span role="status">暂时没有热门视频</span>':''}</div>`;
+}
+function videoShelf(title, items, prefix, id = '') {
+  return `<section class="bili-glass-shelf" ${id?`id="${id}"`:''}><h3>${H(title)} <span>${items.length}</span></h3>
+    ${items.length?`<div class="bili-track">${cards(items,prefix)}</div>`:'<p class="bili-feed-empty">暂无视频</p>'}</section>`;
+}
+function categoryShelf(topic, shelf) {
+  const visible = shelf.items.slice(0,shelf.count);
+  return `<section class="bili-glass-shelf" data-category="${H(topic)}"><h3>${H(topic)} <span>${visible.length}</span></h3>
+    <div class="bili-track">${cards(visible,'category:'+topic+':')}</div>
+    <p class="bili-category-status" role="status"></p></section>`;
+}
+async function extendCategory(section, focused) {
+  const topic = section.dataset.category;
+  const shelf = feed.categories.get(topic);
+  if (!shelf || shelf.loading) return;
+  const track = section.querySelector('.bili-track');
+  const status = section.querySelector('.bili-category-status');
+  const start = shelf.count;
+  const canLoad = () => shelf.page !== null;
+  shelf.loading = true;
+  status.textContent = '正在加载更多…';
+  let failed = false;
+  let stale = false;
+  try {
+    while (canLoad()) {
+      const result = await request('category?'+new URLSearchParams({topic,page:shelf.page}));
+      if (feed.categories.get(topic)!==shelf) return;
+      const existing = new Set(shelf.items.map(video=>video.id));
+      const fresh = result.items.filter(video=>{
+        if ((video.topic||'其他')!==topic || existing.has(video.id)) return false;
+        existing.add(video.id);
+        return true;
+      });
+      // Newly fetched videos follow the current last card. Any reserve stays available.
+      shelf.items.splice(start,0,...fresh);
+      stale ||= !!result.stale;
+      shelf.page = result.nextPage ?? null;
+      if (shelf.items.length > start) break;
+    }
+  } catch {
+    failed = true;
+  } finally {
+    shelf.loading = false;
+  }
+  if (feed.categories.get(topic)!==shelf) return;
+  const added = shelf.items.slice(start,start+CATEGORY_BATCH);
+  shelf.count += added.length;
+  if (!section.isConnected) return;
+  const advance = document.activeElement===focused;
+  if (added.length) {
+    track.insertAdjacentHTML('beforeend',cards(added,'category:'+topic+':'));
+    section.querySelector('h3 span').textContent = shelf.count;
+    status.textContent = stale?'已追加保存的视频':'';
+    if (advance) focus('category:'+topic+':'+added[0].id);
+  } else {
+    status.textContent = failed?'加载失败，再按右键重试。':'没有更多视频。';
+  }
+}
+document.addEventListener('keydown', event=>{
+  if (!['ArrowLeft','ArrowRight'].includes(event.key) || state.route!=='home' || state.panel) return;
+  const card = event.target.closest?.('[data-bili-id^="category:"]');
+  const section = card?.closest('[data-category]');
+  if (!section) return;
+  const right = event.key==='ArrowRight';
+  const neighbor = right?card.nextElementSibling:card.previousElementSibling;
+  if (!right && !neighbor) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (neighbor) focus(neighbor.dataset.biliId);
+  else if (!event.repeat) void extendCategory(section,card);
+},true);
 function home() {
   const recent=discovery.recent(state.history).map(catalog).filter(Boolean);
-  if(!homeOrder)homeOrder=(recent.length?recent:discovery.featured()).map(video=>video.id);
-  const list=homeOrder.map(catalog).filter(Boolean);
-  return `<p class="bili-home-notice">${account==='connected'?'设备观看记录':'游客模式 · 观看进度保存在本机'}</p>
-    <h1 class="bili-feed-label">${recent.length?'继续观看':'快速开始'}</h1>
-    <div class="bili-list bili-video-list">${cards(list)}</div>`;
+  return (recent.length?videoShelf('继续观看',recent,'video:'):'') +
+    feedStatus() + videoShelf('B 站热门',feed.items, 'hot:') +
+    [...feed.categories].filter(([,shelf])=>shelf.items.length>=CATEGORY_BATCH)
+      .map(([topic,shelf])=>categoryShelf(topic,shelf)).join('');
+}
+function featured() {
+  const [hero,...rest] = feed.items;
+  return (hero?`<button class="bili-hero" data-bili-id="hot:${H(hero.id)}">${coverArt(hero.cover,hero.id)}
+    <span class="bili-hero-copy"><small>B 站热门</small><strong>${H(hero.title)}</strong><span>${H(hero.author)}</span></span>
+    </button><h3 class="bili-section-label">更多推荐</h3><div class="bili-list bili-video-list">${cards(rest,'hot:')}</div>`:'') + feedStatus();
 }
 function shelfView() {
-  const recommended=viewTitle==='推荐';
-  return `${recommended?`<h1 class="bili-feed-label">精选视频 <span>${state.items.length} 条</span></h1>`:header(viewTitle)}${status()}
-    <div class="bili-list bili-video-list">${cards(state.items)}</div>
-    ${recommended?`<nav class="bili-nav" aria-label="发现分类">${button('topics','主题')}${button('live','B 站热门')}${button('import','添加链接')}</nav>`:''}
+  return `${header(viewTitle)}${status()}<div class="bili-list bili-video-list">${cards(state.items)}</div>
     ${!state.busy&&!state.items.length&&!state.notice?'<p class="bili-note">这里暂时没有视频。</p>':''}`;
 }
-function topicsView() {
-  return `${header('主题')}<div class="bili-list bili-topics">
-    ${BilibiliDiscovery.topics.map(topic=>button('topic:'+topic,topic+' · '+discovery.byTopic(topic).length)).join('')}
-    ${button('import','添加链接')}
-  </div>`;
+const REGION_IDS = new Map([
+  ['动画',1],['番剧',13],['国创',167],['音乐',3],['舞蹈',129],['游戏',4],
+  ['知识',36],['科技',188],['生活',160],['美食',211],['鬼畜',119],['时尚',155],
+  ['资讯',202],['娱乐',5],['影视',181],['纪录片',177],['电影',23],['电视剧',11]
+]);
+const TOPIC_CACHE_KEY = 'glasstube-region-videos-v1';
+const topicPages = new Map();
+try {
+  const cached = JSON.parse(localStorage.getItem(TOPIC_CACHE_KEY)||'[]');
+  for (const [topic,items] of cached) {
+    if(typeof topic==='string'&&Array.isArray(items)) topicPages.set(topic,{items:items.filter(video=>typeof video?.id==='string'),page:1,reserve:[]});
+  }
+} catch { /* Topic loading still works without browser storage. */ }
+function saveTopic(topic, data) {
+  topicPages.delete(topic);
+  topicPages.set(topic,data);
+  try {
+    const visible = [...topicPages].filter(([,entry])=>entry.items.length).slice(-12);
+    localStorage.setItem(TOPIC_CACHE_KEY,JSON.stringify(visible.map(([name,entry])=>[name,entry.items.slice(0,25)])));
+  } catch { /* Keep the topic available in this session. */ }
 }
+function topicsView() {
+  return `<div class="bili-topic-grid">${[...REGION_IDS.keys()].map((topic,index)=>
+    `<button class="bili-topic-tile" style="--h:${(205+index*47)%360}" data-bili-id="topic:${H(topic)}">
+      <span>${icon('discover')}</span><span>${H(topic)}</span></button>`).join('')}</div>`;
+}
+function topicView() {
+  const data = topicPages.get(viewTitle);
+  return `<header class="bili-head bili-topic-heading">${iconButton('back','返回上一页','back','data-focus-default')}
+    <span>主题</span><h1>${H(viewTitle)}</h1></header>
+    <div class="bili-list bili-video-list" id="bili-topic-results">${cards(data.items,'topic-video:')}</div>
+    <p class="bili-category-status bili-topic-status" id="bili-topic-status" role="status">${H(data.message||'')}</p>`;
+}
+function openTopic(topic) {
+  if(!REGION_IDS.has(topic)) return;
+  const items = topicPages.get(topic)?.items||[];
+  const data = {items,page:1,reserve:[],needsRefresh:true};
+  topicPages.set(topic,data);
+  go('topic',false);
+  viewTitle = topic;
+  scrollMemory.delete(scope());
+  draw('back');
+  void loadTopic(topic);
+}
+async function loadTopic(topic, moveFrom) {
+  const data = topicPages.get(topic);
+  const viewing = () => active() && state.route==='topic' && viewTitle===topic && !state.panel;
+  const setStatus = message => {
+    data.message = message;
+    const status = viewing() && document.querySelector('#bili-topic-status');
+    if (status) status.textContent = message;
+  };
+  if (!data || data.loading) return;
+  if (data.page===null&&!data.reserve.length) { setStatus(data.items.length?'没有更多视频。':'暂无视频。'); return; }
+  if (!navigator.onLine) { setStatus('当前离线，已保留现有列表。'); return; }
+  const refresh = data.needsRefresh;
+  data.loading = true;
+  setStatus(refresh?'正在刷新主题…':'正在加载更多…');
+  const existing = new Set(refresh?[]:data.items.map(video=>video.id));
+  const reserve = refresh?[]:[...data.reserve];
+  for (const video of reserve) existing.add(video.id);
+  let page = refresh?1:data.page;
+  try {
+    while (reserve.length<CATEGORY_BATCH && page!==null) {
+      const response = await request('region?'+new URLSearchParams({id:REGION_IDS.get(topic),page}));
+      if (topicPages.get(topic)!==data) return;
+      if (!navigator.onLine || response.stale) throw Error('offline');
+      for (const video of response.items) {
+        if (existing.has(video.id)) continue;
+        existing.add(video.id);
+        reserve.push(video);
+      }
+      page = Number.isInteger(response.nextPage)&&response.nextPage>page?response.nextPage:null;
+    }
+    const added = reserve.splice(0,CATEGORY_BATCH);
+    const previous = data.items;
+    data.items = refresh && added.length ? added : [...previous,...added];
+    data.reserve = reserve;
+    data.page = page;
+    data.needsRefresh = false;
+    saveTopic(topic,data);
+    setStatus(added.length?'':data.items.length?'没有更多视频。':'暂无视频。');
+    const list = viewing() && document.querySelector('#bili-topic-results');
+    if (!list || !added.length) return;
+    const activeCard = list.contains(document.activeElement) ? document.activeElement.dataset.biliId : '';
+    const markup = cards(added,'topic-video:');
+    if (refresh) list.innerHTML = markup;
+    else list.insertAdjacentHTML('beforeend',markup);
+    loadVisibleCovers(scrollArea());
+    if ((refresh&&activeCard) || (moveFrom&&document.activeElement===moveFrom)) {
+      const match = refresh&&added.find(video=>'topic-video:'+video.id===activeCard);
+      focus('topic-video:'+(match||added[0]).id);
+    }
+  } catch {
+    if(topicPages.get(topic)===data) setStatus(navigator.onLine?'主题读取失败，已保留现有列表。':'当前离线，已保留现有列表。');
+  } finally {
+    data.loading = false;
+  }
+}
+function bindTopicScroll(body) {
+  const atEnd = () => body.scrollHeight-body.clientHeight-body.scrollTop<=12;
+  const loadAtEnd = () => {
+    if (body.isConnected && !state.panel && atEnd()) void loadTopic(viewTitle);
+  };
+  let previous = body.scrollTop, touchY;
+  body.addEventListener('scroll',()=>{
+    const current = body.scrollTop;
+    if (current>previous) loadAtEnd();
+    previous = current;
+  },{passive:true});
+  body.addEventListener('wheel',event=>{if(event.deltaY>0)loadAtEnd();},{passive:true});
+  body.addEventListener('touchstart',event=>{touchY=event.touches[0]?.clientY;},{passive:true});
+  body.addEventListener('touchend',event=>{
+    if(touchY-event.changedTouches[0]?.clientY>24)loadAtEnd();
+    touchY=undefined;
+  },{passive:true});
+}
+document.addEventListener('keydown',event=>{
+  if(!['ArrowUp','ArrowDown'].includes(event.key)||state.panel) return;
+  const row=event.target.closest?.('.bili-video-list .bili-video-card');
+  const up=event.key==='ArrowUp';
+  const adjacent=!(up&&row?.closest('.bili-browse-scroll'))&&(up?row?.previousElementSibling:row?.nextElementSibling);
+  if(adjacent){
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    focus(adjacent.dataset.biliId);
+    return;
+  }
+  if(event.key!=='ArrowDown'||state.route!=='topic') return;
+  const card=event.target.closest?.('#bili-topic-results [data-bili-id]');
+  if(!card || card.nextElementSibling) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if(!event.repeat) void loadTopic(viewTitle,card);
+},true);
 function importView() {
   return `${header('添加 B 站视频')}<form id="bili-import-form" class="bili-import">
     <label>视频链接或 BV 号<input name="url" data-bili-id="import-url" required maxlength="250"></label>
@@ -333,59 +898,132 @@ function cloudView() {
 }
 
 function search() {
-  const sources=[['live-search','B 站'],['demo','本机片库']];
-  return `<div class="bili-library-heading"><h1>搜索</h1></div>
-    <form id="bili-search-form">
-      <input data-bili-id="query" data-focus-default aria-label="Bilibili 搜索关键词" name="query" maxlength="80" placeholder="标题、UP 主或 BV 号" value="${H(state.query)}">
+  const creators = searchResult?.creators || [];
+  const preferred = creators.find(creator=>creator.id===searchResult?.preferredCreator);
+  const selectedCreator = creators.find(creator=>creator.id===searchFilter);
+  const shownCreators = searchFilter==='creators'?creators:selectedCreator?[selectedCreator]:
+    searchFilter==='all'&&preferred?[preferred]:[];
+  const primary = selectedCreator || (searchFilter==='all'?preferred:null);
+  const rendered = new Set(primary?.items.map(video=>video.id));
+  const videos = selectedCreator||searchFilter==='creators'?[]:state.items.filter(video=>!rendered.has(video.id));
+  const renderVideos = (items,label) => items.length
+    ? `<h2 class="bili-section-label">${H(label)}</h2><div class="bili-list bili-video-list">${cards(items,'search-video:')}</div>` : '';
+  const people = shownCreators.length ? `<h2 class="bili-section-label">UP 主</h2><div class="bili-search-people">
+    ${shownCreators.map(creator=>`<button type="button" class="bili-search-person" data-bili-id="search-creator:${H(creator.id)}"
+      aria-pressed="${creator.id===searchFilter}">${creator.avatar?`<img src="${H(creator.avatar)}" alt="" referrerpolicy="no-referrer">`:icon('user')}
+      <span>${H(creator.name)}</span></button>`).join('')}</div>` : '';
+  const matching = renderVideos(primary?.items||[],primary?primary.name+' 的视频':'');
+  const results = renderVideos(videos,searchResult?.kind==='id'?'对应视频':`${videos.length} 个视频结果`);
+  const empty = !state.busy&&!state.error&&!people&&!results
+    ? `<p class="bili-feed-empty">${state.query?'没有匹配结果。':'输入关键词、UP 主名称、BV 号或 AV 号。'}</p>` : '';
+  return `<form id="bili-search-form" class="bili-search-box" role="search">
       <button class="bili-icon-button" data-bili-id="submit" type="submit" aria-label="提交搜索">${icon('search')}</button>
+      <input type="search" data-bili-id="query" aria-label="搜索视频" name="query" maxlength="256"
+        placeholder="关键词、UP 主、BV / AV 号" value="${H(state.query)}" autocomplete="off" spellcheck="false" enterkeyhint="search">
     </form>
-    <div class="bili-switch">${sources.map(([id,label])=>button(id,label,`aria-pressed="${(id==='demo')===(state.mode==='demo')}"`)).join('')}</div>
-    <div class="bili-quick">${['动画','科技','学习'].map(q=>button('term:'+q,q)).join('')}</div>
-    ${status()}<div class="bili-list bili-video-list">${cards(state.items)}</div>
-    ${state.query&&!state.busy&&!state.error&&!state.items.length?'<p class="bili-note">没有匹配的视频。</p>':''}`;
+    <div class="bili-glass-chips" aria-label="快捷搜索">${['动画','科技','学习','游戏','音乐'].map(q=>button('term:'+q,q)).join('')}</div>
+    ${searchResult&&searchResult.kind!=='id'?`<div class="bili-glass-chips bili-search-sources" aria-label="搜索结果类型">
+      ${[['all','综合'],['creators','UP 主'],['videos','视频']].map(([id,label])=>button('search-filter:'+id,label,
+        `aria-pressed="${searchFilter===id||id==='creators'&&!!selectedCreator}"`)).join('')}</div>`:''}
+    ${status()}${people}${matching}${results}${empty}`;
 }
-function details(){const v=selected(),pos=discovery.resume(v.id,state.history)?.finished?0:discovery.resume(v.id,state.history)?.position||0;return `${header('视频详情',v.mode==='demo'?'本地交互样片 · 非 B 站内容':'B 站视频')}<div class="bili-detail-art tone-${v.tone||'blue'}"><span>▶</span><small>${v.mode==='demo'?'LOCAL PLAYBACK TEST':H(v.id)}</small></div><h2 class="bili-title">${H(v.title)}</h2><p class="bili-author">${H(v.author)}</p><div class="bili-actions">${button('watch',pos>1?'继续播放 '+time(pos):'开始观看','data-focus-default')}${button('parts','选集 · '+(v.parts?.length||1))}${button('save-later',discovery.hasLater(v.id)?'取消稍后看':'稍后看',`aria-pressed="${discovery.hasLater(v.id)}"`)}</div><p class="bili-description">${H(v.description||'此视频暂未提供简介。')}</p>${status()}${v.url?`<a data-bili-id="official" href="${H(officialWatchUrl(v))}" target="_blank" rel="noopener">在 B 站打开 ↗</a>`:''}`}
+function details(){const v=selected(),pos=discovery.resume(v.id,state.history)?.finished?0:discovery.resume(v.id,state.history)?.position||0;return `${header('视频详情',v.mode==='demo'?'本地交互样片 · 非 B 站内容':'B 站视频')}<div class="bili-detail-art tone-${v.tone||'blue'}"><span>▶</span><small>${v.mode==='demo'?'LOCAL PLAYBACK TEST':H(v.id)}</small></div><h2 class="bili-title">${H(v.title)}</h2><p class="bili-author">${H(v.author)}</p><div class="bili-actions">${button('watch',pos>1?'继续播放 '+time(pos):'开始观看','data-focus-default')}${button('parts','选集 · '+(v.parts?.length||1))}${button('save-later',discovery.hasLater(v.id)?'取消稍后看':'稍后看',`aria-pressed="${discovery.hasLater(v.id)}"`)}</div><p class="bili-description">${H(v.description||'此视频暂未提供简介。')}</p>${status()}`}
 let danmakuItems = [], danmakuStatus = '', danmakuAt = 0;
-let overlayWindow = {key:'',items:[],status:''};
-function showOverlay(t) {
+const DANMAKU_TRAVEL = 7, FIXED_TIME = 4;
+const commentTracks = new Map();
+let overlay = null, frame = 0;
+
+function commentsForPart() {
+  const key = selected().id + ':' + state.part;
+  if (!commentTracks.has(key)) {
+    if (commentTracks.size >= 8) commentTracks.delete(commentTracks.keys().next().value);
+    const data = {items:[], error:''};
+    commentTracks.set(key, data);
+    request('danmaku?id='+encodeURIComponent(selected().id)+'&page='+state.part+'&all=1')
+      .then(result => { data.items = result.items; })
+      .catch(() => { data.error = '弹幕暂不可用'; })
+      .finally(() => updateOverlay());
+  }
+  return commentTracks.get(key);
+}
+function clearOverlay() {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  overlay?.layer.replaceChildren();
+  overlay = null;
+}
+function updateOverlay() {
+  cancelAnimationFrame(frame);
+  frame = 0;
   const layer = document.querySelector('#bili-danmaku-overlay');
-  if (!layer) return;
-  if (!state.danmaku || !stream || !media || media.paused) {
-    layer.textContent='';
-    document.querySelector('#bili-danmaku-status')?.replaceChildren();
-    if (!state.danmaku) overlayWindow={key:'',items:[],status:''};
+  const status = document.querySelector('#bili-danmaku-status');
+  if (!layer || !state.danmaku || !stream || state.busy || media?.tagName !== 'VIDEO') {
+    clearOverlay();
+    if (status) status.textContent = '';
     return;
   }
-  const bucket = Math.floor(t/20);
-  const key = selected().id+':'+state.part+':'+bucket;
-  if (overlayWindow.key!==key) {
-    const windowData = {key,items:[],status:''};
-    overlayWindow = windowData;
-    request('danmaku?id='+encodeURIComponent(selected().id)+'&page='+state.part+'&at='+(bucket*20+10))
-      .then(result=>{windowData.items=result.items||[];})
-      .catch(()=>{windowData.status='弹幕暂不可用';});
+  const data = commentsForPart();
+  if (status) status.textContent = data.error;
+  const t = media.currentTime || 0;
+  const width = layer.clientWidth;
+  const laneCount = Math.max(1, Math.floor(layer.clientHeight * .42 / 32));
+  if (!overlay || overlay.layer !== layer || overlay.items !== data.items ||
+      overlay.width !== width || overlay.laneCount !== laneCount || t < overlay.last || t-overlay.last > 1) {
+    clearOverlay();
+    let low = 0, high = data.items.length;
+    while (low < high) {
+      const mid = Math.floor((low+high)/2);
+      if (data.items[mid].at < t-DANMAKU_TRAVEL) low = mid+1;
+      else high = mid;
+    }
+    overlay = {layer, items:data.items, width, laneCount, index:low, last:t, visible:[]};
   }
-  let items = overlayWindow.items.filter(item=>item.at<=t && t-item.at<4);
-  if(state.curated) {
-    const seen = new Set();
-    items = items.filter(item=>{
-      const text = item.text.replace(/[\s\p{P}]/gu,'');
-      if(text.length<5 || seen.has(text) || /^(.)\1+$/u.test(text))return false;
-      seen.add(text);
-      return true;
-    }).slice(0,1);
+  const view = overlay;
+  view.last = t;
+  view.visible = view.visible.filter(comment => {
+    if (t < comment.end) return true;
+    comment.node.remove();
+    return false;
+  });
+  const speed = width / DANMAKU_TRAVEL;
+  while (view.index < data.items.length && data.items[view.index].at <= t) {
+    const item = data.items[view.index++];
+    const mode = item.mode === 4 ? 'bottom' : item.mode === 5 ? 'top' : item.mode === 6 ? 'reverse' : 'scroll';
+    const fixed = mode === 'top' || mode === 'bottom';
+    const text = item.text.replace(/[\s\p{P}]/gu,'');
+    if (state.curated && (text.length < 5 || view.visible.length >= 3 ||
+        view.visible.some(comment => comment.text === text))) continue;
+    const node = document.createElement('span');
+    node.className = 'bili-danmaku-comment';
+    node.textContent = item.text;
+    node.style.fontSize = Math.min(28,item.size) + 'px';
+    node.style.color = '#' + item.color.toString(16).padStart(6,'0');
+    layer.append(node);
+    const textWidth = node.offsetWidth;
+    const end = item.at + (fixed ? FIXED_TIME : DANMAKU_TRAVEL + textWidth/Math.max(1,speed));
+    const lane = Array.from({length:laneCount}, (_, i) => i).find(i =>
+      !view.visible.some(previous => previous.lane === i &&
+        (mode === 'bottom') === (previous.mode === 'bottom') &&
+        (fixed || previous.mode !== mode ? previous.end > item.at :
+          speed*(item.at-previous.at) < (mode==='reverse'?textWidth:previous.width)+24)));
+    if (end <= t || lane === undefined) { node.remove(); continue; }
+    node.style[mode==='bottom'?'bottom':'top'] = (mode==='bottom'?48:12) + lane*32 + 'px';
+    view.visible.push({node, lane, at:item.at, end, width:textWidth, mode, text});
   }
-  const text = items.slice(-2).map(item=>item.text).join('\n');
-  if(layer.textContent!==text)layer.textContent=text;
-  const notice = document.querySelector('#bili-danmaku-status');
-  if(notice && notice.textContent!==overlayWindow.status)notice.textContent=overlayWindow.status;
+  for (const comment of view.visible) {
+    const distance = speed*(t-comment.at);
+    const x = comment.mode==='scroll' ? width-distance : comment.mode==='reverse' ?
+      distance-comment.width : (width-comment.width)/2;
+    comment.node.style.transform = `translateX(${x}px)`;
+  }
+  if (!media.paused && !media.ended) frame = requestAnimationFrame(updateOverlay);
 }
 async function openDanmaku() {
   danmakuAt = media?.currentTime || 0;
   danmakuItems = [];
   danmakuStatus = '正在读取本集弹幕…';
   showPanel('danmaku');
-  const gen = ++generation;
+  const gen = generation;
   try {
     const result = await request('danmaku?id='+encodeURIComponent(selected().id)+'&page='+state.part+'&at='+Math.floor(danmakuAt));
     if (gen!==generation || state.panel!=='danmaku') return;
@@ -397,18 +1035,19 @@ async function openDanmaku() {
   }
   draw(danmakuItems.length ? 'danmaku:0' : 'close');
 }
-function panel(){const p=state.panel;if(!p)return '';let title='',body='';if(p==='settings'){title='播放设置';body=button('mirror','镜像 · '+(state.mirror?'开':'关'),`aria-pressed="${state.mirror}"`)+button('speed','倍速 · '+state.rate+'×')+button('subtitle',stream && !stream.captionCues.length?'此视频暂无可用字幕':'字幕 · '+(state.subtitle?'开':'关'),stream && !stream.captionCues.length?'disabled':`aria-pressed="${state.subtitle}"`)+button('cache-one','离线缓存入口');}
+function panel(){const p=state.panel;if(!p)return '';let title='',body='';if(p==='settings'){title='播放设置';body=button('mirror','镜像 · '+(state.mirror?'开':'关'),`aria-pressed="${state.mirror}"`)+button('speed','倍速 · '+state.rate+'×')+button('subtitle','字幕 · '+(state.subtitle?'开':'关'),`aria-pressed="${state.subtitle}"`)+button('cache-one','离线缓存入口')+(selected().mode!=='demo'?button('danmaku-options','弹幕设置'):'')+(stream&&!stream.captionCues.length?'<p>此视频暂无可用字幕。</p>':'');}
+ if(p==='library-tools'){title='片库管理';body=libraryTools();}
+ if(p==='card-menu'){
+  title=menuVideo.title;
+  body=button('menu-watch','播放')+button('menu-later',discovery.hasLater(menuVideo.id)?'取消稍后看':'稍后看')+
+    button('menu-like',discovery.hasLike(menuVideo.id)?'取消点赞':'点赞');
+ }
  if(p==='danmaku-options'){
   title='弹幕';
   body=button('danmaku-switch',state.danmaku?'弹幕 · 开':'弹幕 · 关',`aria-pressed="${state.danmaku}"`)+
     button('danmaku-curated',state.curated&&state.danmaku?'精选弹幕 · 开':'精选弹幕 · 关',state.danmaku?`aria-pressed="${state.curated}"`:'disabled aria-pressed="false"')+
     (state.danmaku?'<p>精选在设备端过滤过短、重复的发言，并降低显示密度。</p>':'')+
-    button('danmaku','查看附近弹幕');
- }
- if(p==='watch-more'){
-  title='视频';
-  body=button('watch-info','详情与简介')+button('save-later',discovery.hasLater(selected().id)?'移出稍后看':'加入稍后看')+
-    (selected().url?`<a data-bili-id="official" href="${H(officialWatchUrl(selected()))}" target="_blank" rel="noopener">在 B 站继续观看 ↗</a>`:'');
+    button('danmaku','查看附近弹幕',state.busy?'disabled':'');
  }
  if(p==='danmaku'){
   title='附近弹幕 · '+time(danmakuAt);
@@ -427,73 +1066,82 @@ function panel(){const p=state.panel;if(!p)return '';let title='',body='';if(p==
   }).join('');
  }
 
- if(p==='cache'){title='离线缓存';body=selected().mode==='demo'?`<p>保存此 30 秒本地样片，用于验证离线播放。包含镜像、倍速及字幕体验。</p><p role="status" id="bili-cache-status">${state.cacheBusy?'正在写入浏览器存储…':H(state.cacheError||'这不会下载任何 B 站视频。')}</p>${state.cacheBusy?'':button('download','保存样片供离线观看')}`:`<p>此 B 站视频可在线观看。</p><p>可前往 B 站 App 查看该视频是否允许缓存。</p><a data-bili-id="official-cache" href="${H(selected().url)}" target="_blank" rel="noopener">在 B 站继续 ↗</a>`;}
+ if(p==='cache'){title='离线缓存';body=selected().mode==='demo'?`<p>保存此 30 秒本地样片，用于验证离线播放。包含镜像、倍速及字幕体验。</p><p role="status" id="bili-cache-status">${state.cacheBusy?'正在写入浏览器存储…':H(state.cacheError||'这不会下载任何 B 站视频。')}</p>${state.cacheBusy?'':button('download','保存样片供离线观看')}`:`<p>离线缓存支持本地样片。</p>`;}
  if(p==='login'){
   title='连接 B 站账号';
   body=`<p id="bili-qr-note" role="status">${H(loginMessage)}</p>${qr?`<img class="bili-qr" alt="哔哩哔哩扫码登录" src="${H(qr)}">`:''}${loginBusy?'':button('login','重新生成二维码')}`;
  }
  return `<div class="bili-scrim"><section class="bili-sheet" role="dialog" aria-modal="true" aria-label="${H(title)}"><h2>${H(title)}</h2><div class="bili-sheet-items">${body}${button('close','关闭')}</div></section></div>`}
+function episodeShelf(video) {
+  const parts = video.parts || [];
+  if (parts.length < 2) return '';
+  return `<section class="bili-glass-shelf"><h3>选集 <span>${parts.length}</span></h3><div class="bili-track bili-episode-track">
+    ${parts.map(part=>`<button class="bili-part" type="button" data-bili-id="part:${part.page}" aria-pressed="${part.page===state.part}">
+      <small>P${part.page}</small><strong>${H(part.title)}</strong></button>`).join('')}</div></section>`;
+}
+function recommendationShelf() {
+  return videoShelf('接下来播放', relatedVideos(), 'related:', 'bili-related');
+}
 function player() {
   const video = selected();
   const demo = video.mode === 'demo';
   const native = demo || !!stream;
   const part = video.parts?.find(item => item.page === state.part);
   const heading = part && video.parts.length > 1 ? 'P'+state.part+' · '+part.title : video.title;
-  const next = video.parts?.find(item => item.page===state.part+1);
-  const nextCover = next?.cover || video.cover;
-  const controls = native ? `
+  const transportState = native ? '' : 'disabled';
+  const controls = `
     <div class="bili-transport" aria-label="播放控制">
-      ${iconButton('rewind','后退 5 秒','rewind','','5')}
-      ${iconButton('toggle','播放或暂停','play','data-focus-default')}
-      ${iconButton('forward','前进 5 秒','forward','','5')}
-      ${!demo?iconButton('danmaku-options','弹幕设置','chat',`aria-pressed="${state.danmaku}"`):''}
+      ${iconButton('rewind','后退 10 秒','rewind',transportState,'10')}
+      ${iconButton('toggle','播放或暂停','play',native?'data-focus-default':'disabled')}
+      ${iconButton('forward','前进 10 秒','forward',transportState,'10')}
+      ${!demo?iconButton('danmaku-switch','弹幕开关','chat',`aria-pressed="${state.danmaku}"`):''}
       ${iconButton('settings','播放设置','settings')}
+      ${iconButton('save-like',discovery.hasLike(video.id)?'取消点赞':'点赞','heart',`aria-pressed="${discovery.hasLike(video.id)}"`)}
+      ${button('save-later',discovery.hasLater(video.id)?'取消稍后看':'稍后看',`class="bili-watch-later" aria-pressed="${discovery.hasLater(video.id)}"`)}
       ${iconButton('fullscreen',immersive?'退出全屏':'全屏播放',immersive?'minimize':'fullscreen')}
-    </div>
-    <div class="bili-watch-actions">
-      ${iconButton('parts','选集 · P'+state.part,'list','','选集')}
-      ${button('watch-more','更多 ···')}
-    </div>
-    ${next?`<button type="button" class="bili-up-next" data-bili-id="next-part"><span class="bili-next-cover">${nextCover?`<img src="${H(nextCover)}" alt="" referrerpolicy="no-referrer">`:''}${icon('next')}</span><span><small>接下来播放 · P${next.page}</small><strong>${H(next.title)}</strong></span></button>`:''}` : state.busy ? '' : `
-    <div class="bili-controls secondary">
-      ${button('retry-source','重试播放','data-focus-default')}${button('embed-activate','使用官方播放器')}
-    </div>
-    <a data-bili-id="official-player-link" href="${H(officialWatchUrl(video))}" target="_blank" rel="noopener">在 B 站继续观看 ↗</a>`;
-  return `<div class="bili-watch-heading">
-      <div><h1 title="${H(heading)}">${H(heading)}</h1><p>${H(part && video.parts.length>1 ? video.title : video.author)}</p></div>
-    </div>
-    <div class="bili-video-stage">
+    </div>`;
+  return `<header class="bili-watch-heading">${iconButton('back','返回上一页','back')}
+      <span>正在播放</span><strong>${H(video.author)}</strong>
+    </header>
+    <div class="bili-video-stage" role="region" aria-label="GlassTube 播放器">
+      ${!native?`<div class="bili-play-poster">${coverArt(video.cover,video.id)}</div>`:''}
       <div class="bili-media-mount"></div>
       <div id="bili-danmaku-overlay" aria-hidden="true"></div>
       ${native?'<div id="bili-captions" class="bili-captions" hidden></div>':''}
-      ${native?'<progress id="bili-progress-bar" max="1" value="0" aria-label="播放进度"></progress>':''}
-      <p class="bili-play-status" id="bili-play-status" role="status">${state.busy?'正在加载…':''}</p>
+      <p class="bili-play-status" id="bili-play-status" role="status">${state.busy?'正在加载…':!native?'播放源暂不可用':''}</p>
     </div>
+    ${native?'<p class="bili-watch-meta"><progress id="bili-progress-bar" max="1" value="0" aria-label="播放进度"></progress><span id="bili-time"></span></p>':''}
+    <div class="bili-watch-info"><h1>${H(heading)}</h1><p>${H(video.author)}${video.topic?' · '+H(video.topic):''}</p></div>
     ${controls}
-    <p class="bili-watch-meta"><span id="bili-time"></span><span>${H(demo?(state.offline?'离线样片':'本地样片'):video.author)}</span><span id="bili-flags"></span><span id="bili-danmaku-status" role="status"></span></p>
-    ${!native && !state.busy && state.notice?`<p class="bili-note">${H(state.notice)}</p>`:''}
-    <p id="bili-media-error" class="bili-alert" role="status" hidden></p>`;
+    <p id="bili-danmaku-status" role="status"></p>
+    ${!native && !state.busy?`<div class="bili-play-recovery"><span role="status">${H(state.notice||'暂时无法加载播放源。')}</span>${button('retry-play','重试播放','data-focus-default')}</div>`:''}
+    <p id="bili-media-error" class="bili-alert" role="status" hidden></p>
+     ${episodeShelf(video)}
+    ${video.description?`<p class="bili-watch-description">${H(video.description)}</p>`:''}
+    ${recommendationShelf()}`;
 }
-
 function cacheView(){return `${header('离线缓存','仅显示已校验的本地样片')}<p class="bili-note">${H(state.cacheError||'本地缓存不等于 B 站 App 离线视频；B站内容缓存需单独能力。')}</p><div class="bili-list">${state.cache.length?state.cache.map(c=>`<section class="bili-cache-card"><h2>${H(c.title)}</h2><p>${(c.bytes/1024/1024).toFixed(1)} MB · ${c.exists?'已保存':'文件缺失'}</p><div class="bili-actions">${button('offline:'+c.id,'离线播放')}${button('remove:'+c.id,'删除本地缓存')}</div></section>`).join(''):'<p class="bili-note">还没有缓存。打开本地样片，在播放器中选择“缓存”。</p>'}</div>`}
-function connect(){
-  const connected = account === 'connected';
-  const row=(id,label,description,symbol)=>`<button class="bili-account-row" type="button" data-bili-id="${id}">
-    ${icon(symbol)}<span><strong>${H(label)}</strong><small>${H(description)}</small></span></button>`;
-  return `<div class="bili-library-heading"><h1>我的</h1><p>${connected?'B 站账号已连接':'游客 · 观看记录保存在本机'}</p></div>
-    <div class="bili-account-list">
-      ${row('my-recent','继续观看','接着上次的分集和位置','history')}
-      ${row('later','稍后看',discovery.later().length+' 条视频','list')}
-      ${row('cache-list','离线缓存','本地样片','play')}
-      ${connected?row('cloud-history','B 站观看历史','账号同步','history')+row('cloud-folders','B 站收藏','账号同步','list')+button('disconnect','断开账号'):''}
-    </div>
-    <h2 class="bili-section-title">B 站网页记录</h2>
-    <div class="bili-account-list">
-      ${row('web-history','已导入历史',discovery.webHistory().length+' 条视频','history')}
-      ${row('web-favorites','已导入收藏',discovery.webFavorites().length+' 条视频','list')}
-      ${row('web-import','导入网页记录','保存到当前浏览器','user')}
-      ${row('sample-shelf','交互样片','测试焦点与播放设置','play')}
-    </div>`;
+function libraryTools() {
+  return button('import','添加视频链接')+button('cache-list','离线缓存')+
+    button('web-import','导入 B 站网页记录')+button('web-history','已导入历史')+
+    button('web-favorites','已导入收藏')+button('sample-shelf','交互样片')+
+    (account==='connected'?button('cloud-history','账号观看历史')+button('cloud-folders','账号收藏')+button('disconnect','断开账号'):'');
+}
+function connect() {
+  const viewed = Object.entries(state.history).filter(([,entry])=>entry?.position>0 || entry?.finished)
+    .sort(([,a],[,b])=>b.at-a.at).map(([id])=>id);
+  const history = [...new Set([...viewed,...discovery.webHistory().map(video=>video.id)])];
+  const collections = [
+    ['later','稍后观看',discovery.later(),'长按任意视频即可加入稍后观看。'],
+    ['liked','已点赞',discovery.liked(),'在播放器中点赞的视频会出现在这里。'],
+    ...(discovery.favorites().length?[['favorites','已收藏',discovery.favorites(),'']]:[]),
+    ['history','观看历史',history,'还没有观看记录。']
+  ];
+  return collections.map(([key,title,ids,empty])=>{
+    const items = ids.map(catalog).filter(Boolean);
+    if(items.length) return videoShelf(title,items,'library:'+key+':');
+    return `<section class="bili-glass-shelf"><h3>${title}</h3><p class="bili-feed-empty">${empty}</p></section>`;
+  }).join('')+`<div class="bili-glass-chips">${button('library-tools','片库管理')}</div>`;
 }
 function webImport() {
   return `${header('导入网页记录')}<form id="bili-web-import-form" class="bili-import">
@@ -502,11 +1150,13 @@ function webImport() {
   </form><p class="bili-note" id="bili-web-import-note" role="status"></p>`;
 }
 function render(){
+  if(shortRoute())return `<section class="bili-app bili-browsing bili-shorts" data-route="shorts"><div class="bili-body">${shortsView()}</div></section>`;
   const section=currentSection();
-  const screen=({home,search,detail:details,player,cache:cacheView,connect,shelf:shelfView,topics:topicsView,import:importView,cloud:cloudView,webImport})[state.route]();
+  const screen=({home,featured,search,detail:details,player,cache:cacheView,connect,shelf:shelfView,topics:topicsView,topic:topicView,import:importView,cloud:cloudView,webImport})[state.route]();
   const content=section?`${sectionBar(section)}<div class="bili-browse-scroll">${screen}</div>
-    <footer class="bili-browse-hints"><span><kbd>↑↓←→</kbd> 移焦</span><span><kbd>A</kbd> 确认</span><span><kbd>B</kbd> 返回</span></footer>`:screen;
-  const mode=section?'bili-browsing':state.route==='player'?'bili-watching'+(immersive?' bili-immersive':''):'';
+    <footer class="bili-browse-hints"><span><kbd>↑↓←→</kbd> 移焦</span><span><kbd>●</kbd> 选择</span><span class="bili-more-hint"><kbd>长按</kbd> 更多</span><span><kbd>Esc</kbd> 返回</span>
+    ${isFeed()?button('refresh-feed',feed.busy?'正在刷新…':'刷新热门',feed.busy?'aria-disabled="true"':''):''}</footer>`:screen;
+  const mode=section?'bili-browsing':state.route==='topic'?'bili-topic-detail bili-browsing':state.route==='player'?'bili-watching'+(immersive?' bili-immersive':''):'';
   return `<section class="bili-app ${mode}" data-route="${H(state.route)}"><div class="bili-body" ${state.panel?'inert':''}>${content}</div>${panel()}</section>`;
 }
 
@@ -527,22 +1177,25 @@ function saveProgress(video,id,part) {
   persist();
 }
 window.addEventListener('pagehide',()=>{
-  if(state.route==='player' && !state.busy && media?.tagName==='VIDEO')saveProgress(media,selected().id,state.part);
+  if(playingRoute() && !state.busy && media?.tagName==='VIDEO')saveProgress(media,selected().id,state.part);
 });
-function release(){clearTimeout(startupTimer);if(dashPlayer){const previous=dashPlayer;dashPlayer=null;previous.reset()}media?.pause?.();if(mediaURL)URL.revokeObjectURL(mediaURL);mediaURL='';media=null;mediaID=''}
+function release(){clearOverlay();if(dashPlayer){const previous=dashPlayer;dashPlayer=null;previous.reset()}media?.pause?.();if(mediaURL)URL.revokeObjectURL(mediaURL);mediaURL='';media=null;mediaID=''}
 function applySettings(){if(!media||media.tagName!=='VIDEO')return;media.playbackRate=state.rate;media.classList.toggle('bili-mirrored',state.mirror);for(const track of media.textTracks)track.mode='hidden';updateMedia()}
-function updateMedia(){if(!active()||state.route!=='player'||!media||media.tagName!=='VIDEO')return;const t=media.currentTime||0;const bar=document.querySelector('#bili-progress-bar');if(bar)bar.value=Number.isFinite(media.duration)&&media.duration>0?t/media.duration:0;const timer=document.querySelector('#bili-time');if(timer)timer.textContent=time(t)+' / '+time(media.duration||selected().duration||30);const play=document.querySelector('[data-bili-id="toggle"]');if(play&&play.dataset.paused!==String(media.paused)){play.dataset.paused=String(media.paused);play.innerHTML=icon(media.paused?'play':'pause');play.title=media.paused?'播放':'暂停'}showOverlay(t);const flags=document.querySelector('#bili-flags');if(flags)flags.textContent=state.rate+'×'+(state.mirror?' · 镜像':'')+(state.subtitle&&(!stream||stream.captionCues.length)?' · 字幕':'');const caps=document.querySelector('#bili-captions');if(caps){const cues=['本地交互样片 · 非 B 站视频','镜像仅反转画面，字幕保持可读','方向键移焦 · 确认执行 · 返回退出','倍速、字幕与离线可在本地验证'];const caption=stream?stream.captionCues.find(c=>c.from<=t&&c.to>t)?.text:cues[t<7?0:t<15?1:t<23?2:3];caps.textContent=state.subtitle?(caption||''):'';caps.hidden=!caps.textContent}if(Date.now()-lastSave>1500){lastSave=Date.now();saveProgress(media,selected().id,state.part)}}
-async function mountMedia(){const mount=document.querySelector('.bili-media-mount');if(!mount||state.busy)return;const v=selected(),id=v.id+':'+state.part+':'+state.offline+':'+(stream?.manifest||stream?.src||'');if(mediaID!==id){release();mediaID=id;if(v.mode==='demo'||stream){media=document.createElement('video');media.playsInline=true;media.preload='metadata';media.setAttribute('aria-label',stream?'B 站视频画面':'本地交互样片画面');media.tabIndex=-1;const expected=id;if(state.offline){try{const item=await transaction('readonly',s=>s.get(v.id));if(mediaID!==expected)return;if(!item?.blob?.size)throw Error('缓存文件不存在，请重新保存');mediaURL=URL.createObjectURL(item.blob);media.src=mediaURL}catch(e){const el=document.querySelector('#bili-media-error');if(el){el.hidden=false;el.textContent=e.message}return}}else if(!stream?.manifest)media.src=stream?.src||DEMO;media.volume=(osData?.settings?.volume??60)/100;const video=media, partAtMount=state.part;media.onended=()=>saveProgress(video,v.id,partAtMount);media.onloadedmetadata=()=>{const recent=discovery.resume(v.id,state.history);const old=recent?.parts?.[partAtMount] || ((!recent?.part||recent.part===partAtMount)?recent:null);const position=!benchmark&&old&&!old.finished?old.position:0;if(Number.isFinite(position)&&position>0&&position<video.duration-1)video.currentTime=position;applySettings();if(autoStart){autoStart=false;video.play().catch(()=>{});}};media.ontimeupdate=updateMedia;media.onplay=updateMedia;
- const session=stream;
- if(session&&autoStart){
-  session.mountTime=performance.now();
-  startupTimer=setTimeout(()=>{
-   if(stream!==session||media!==video||!active()||state.route!=='player'||session.firstPlayMs!=null)return;
-   if(session.manifest){void watchVideo(true,true);return;}
-   stream=null;state.notice='视频数据加载超时。可以重试、使用 B 站播放器或在原站继续。';draw('retry-source');
-  },9000);
+function updateMedia(){if(!active()||!playingRoute()||state.busy||!media||media.tagName!=='VIDEO')return;const t=media.currentTime||0;const bar=document.querySelector('#bili-progress-bar');if(bar)bar.value=Number.isFinite(media.duration)&&media.duration>0?t/media.duration:0;const timer=document.querySelector('#bili-time');if(timer)timer.textContent=time(t)+' / '+time(media.duration||selected().duration||30);const play=document.querySelector('[data-bili-id="toggle"]');if(play&&play.dataset.paused!==String(media.paused)){play.dataset.paused=String(media.paused);play.innerHTML=icon(media.paused?'play':'pause');play.title=media.paused?'播放':'暂停'}updateOverlay();const caps=document.querySelector('#bili-captions');if(caps){const cues=['本地交互样片 · 非 B 站视频','镜像仅反转画面，字幕保持可读','方向键移焦 · 确认执行 · 返回退出','倍速、字幕与离线可在本地验证'];const caption=stream?stream.captionCues.find(c=>c.from<=t&&c.to>t)?.text:cues[t<7?0:t<15?1:t<23?2:3];caps.textContent=state.subtitle?(caption||''):'';caps.hidden=!caps.textContent}if(Date.now()-lastSave>1500){lastSave=Date.now();saveProgress(media,selected().id,state.part)}}
+async function mountMedia(){const mount=document.querySelector('.bili-media-mount');if(!mount||state.busy||(shortRoute()&&(!currentShort()||!stream)))return;const v=selected();if(v.mode!=='demo'&&!stream)return;const id=v.id+':'+state.part+':'+state.offline+':'+(stream?.manifest||stream?.src||'');if(mediaID!==id){release();mediaID=id;media=document.createElement('video');media.playsInline=true;media.loop=shortRoute();media.preload='metadata';media.setAttribute('aria-label',stream?'B 站视频画面':'本地交互样片画面');media.tabIndex=-1;const expected=id;if(state.offline){try{const item=await transaction('readonly',s=>s.get(v.id));if(mediaID!==expected)return;if(!item?.blob?.size)throw Error('缓存文件不存在，请重新保存');mediaURL=URL.createObjectURL(item.blob);media.src=mediaURL}catch(e){const el=document.querySelector('#bili-media-error');if(el){el.hidden=false;el.textContent=e.message}return}}else if(!stream?.manifest)media.src=stream?.src||DEMO;media.volume=(osData?.settings?.volume??60)/100;const video=media, partAtMount=state.part;media.onended=()=>saveProgress(video,v.id,partAtMount);media.onloadedmetadata=()=>{
+ if(media!==video||!playingRoute())return;
+ if(shortRoute()&&video.videoWidth>=video.videoHeight){
+  release();stream=null;state.notice='此视频的实际画面不符合竖屏条件。';
+  draw('short-stage');void moveShort(1);return;
  }
- video.onloadeddata=()=>{if(session)session.frameReady=Math.round(performance.now()-session.started);};
+ if(shortRoute()){
+  video.classList.add('bili-short-portrait');
+  if(!shorts.introShown){
+   shorts.introShown=true;
+   if(!shorts.menu)shortToast('单击画面打开功能菜单','intro');
+  }
+ }
+ const recent=discovery.resume(v.id,state.history);const old=recent?.parts?.[partAtMount] || ((!recent?.part||recent.part===partAtMount)?recent:null);const position=old&&!old.finished?old.position:0;video.currentTime=Number.isFinite(position)&&position<video.duration-1?position:0;applySettings();if(autoStart){autoStart=false;video.play().catch(()=>{});}};media.ontimeupdate=updateMedia;media.onplay=updateMedia;
  const playbackStatus = text => {
    const el = document.querySelector('#bili-play-status');
    if (el && media===video) el.textContent=text;
@@ -553,44 +1206,28 @@ async function mountMedia(){const mount=document.querySelector('.bili-media-moun
    clearTimeout(bufferTimer);
    bufferTimer=setTimeout(()=>{if(!video.paused)playbackStatus('正在缓冲');},400);
  };
- media.onplaying=()=>{
-  clearBuffer();
-  clearTimeout(startupTimer);
-  if(!stream||session!==stream)return;
-  if(stream.firstPlayMs==null){
-   stream.firstPlayMs=Math.round(performance.now()-stream.started);
-   if(stream.loadCaptions){stream.loadCaptions();delete stream.loadCaptions;}
-  }
-  const mount=document.querySelector('.bili-media-mount');
-  if(mount){mount.dataset.sourceMs=stream.sourceMs;mount.dataset.firstPlayMs=stream.firstPlayMs;
-   mount.dataset.profile=startupProfile||'fast';
-   mount.dataset.frameReadyMs=stream.frameReady??'';
-   if(benchmark){
-    const resources=performance.getEntriesByType('resource').filter(r=>r.startTime>=stream.mountTime&&r.name.includes('/api/bilibili/media?'));
-    mount.dataset.requests=JSON.stringify(resources.map(r=>({at:Math.round(r.startTime-stream.started),first:Math.round(r.responseStart-r.startTime),download:Math.round(r.responseEnd-r.responseStart),bytes:r.encodedBodySize,upstream:r.serverTiming.map(t=>[t.name,t.duration])})));
-   }}
- };
- media.onseeked=()=>{if(video.readyState>=3)clearBuffer();};media.onpause=()=>{clearBuffer();updateMedia();saveProgress(video,v.id,partAtMount)};media.onerror=()=>{
-  if(media!==video||!active()||state.route!=='player')return;
+ media.onplaying=()=>{clearBuffer();if(stream?.loadCaptions){const fn=stream.loadCaptions;delete stream.loadCaptions;fn();}};
+ media.onseeked=()=>{if(stream?.loadCaptions){const fn=stream.loadCaptions;delete stream.loadCaptions;fn();}if(video.readyState>=3)clearBuffer();clearOverlay();updateMedia();};media.onpause=()=>{clearBuffer();updateMedia();saveProgress(video,v.id,partAtMount)};media.onerror=()=>{
+  if(media!==video||!active()||!playingRoute())return;
   if(stream?.manifest){if(!state.busy)void watchVideo(true, !media?.paused || autoStart);return}
-  if(stream){stream=null;state.notice='设备播放器无法读取此媒体，请用 B 站播放器观看。';draw('retry-source');return}
+  if(stream){release();stream=null;state.notice='暂时无法读取此视频，请重试播放。';draw(shortRoute()?'short-retry':'retry-play');return}
   const el=document.querySelector('#bili-media-error');
   if(el){el.hidden=false;el.textContent='样片无法播放，请重试或检查本地缓存。'}
- };}else{media=document.createElement('iframe');media.dataset.embedSrc='https://player.bilibili.com/player.html?bvid='+encodeURIComponent(v.id)+'&page='+state.part+'&autoplay=0&danmaku=0';media.title='Bilibili 官方播放器';media.allow='fullscreen; encrypted-media; picture-in-picture';media.allowFullscreen=true;media.referrerPolicy='strict-origin-when-cross-origin';media.tabIndex=-1;media.hidden=true;}}
- if(!active()||state.route!=='player')return;document.querySelector('.bili-media-mount')?.replaceChildren(media);
+ };}
+ if(!active()||!playingRoute())return;document.querySelector('.bili-media-mount')?.replaceChildren(media);
  if(stream?.manifest && !dashPlayer){
    const dash = window.dashjs.MediaPlayer().create();
    dashPlayer = dash;
    dash.on(window.dashjs.MediaPlayer.events.ERROR,()=>{
-     if(dash!==dashPlayer || !active() || state.route!=='player' || state.busy)return;
+     if(dash!==dashPlayer || !active() || !playingRoute() || state.busy)return;
      void watchVideo(true, !media?.paused || autoStart);
    });
-   if(!baseline)dash.updateSettings({streaming:{buffer:{initialBufferLevel:.5,bufferTimeDefault:4,bufferTimeAtTopQuality:8,bufferTimeAtTopQualityLongForm:10,fastSwitchEnabled:false},abr:{initialBitrate:{video:100},limitBitrateByPortal:true}}});
+   dash.updateSettings({streaming:{buffer:{initialBufferLevel:.5,bufferTimeDefault:4},abr:{initialBitrate:{video:100},limitBitrateByPortal:true}}});
    dash.initialize(media,stream.manifest,false);
  }
  applySettings()}
 const content=osContent;osContent=function(){return active()?render():content()};
-const baseRender=renderOS;renderOS=function(){if(media?.isConnected)media.remove();if(!active()||state.route!=='player')media?.pause?.();baseRender();if(active()){if(state.panel){const sheet=document.querySelector('.bili-sheet');if(sheet){document.querySelector('.bili-app').append(sheet.parentElement);document.querySelector('.bili-body').inert=true;window.LegoGamepad?.refreshFocus(false)}}const body=scrollArea();
+const baseRender=renderOS;renderOS=function(){if(media?.isConnected)media.remove();if(!active()||!playingRoute())media?.pause?.();baseRender();if(active()){if(state.panel){const sheet=document.querySelector('.bili-sheet');if(sheet){document.querySelector('.bili-app').append(sheet.parentElement);document.querySelector('.bili-body').inert=true;window.LegoGamepad?.refreshFocus(false)}}const body=scrollArea();
  if(body){
   const key=scope();
   body.scrollTop=scrollMemory.get(key)||0;
@@ -606,6 +1243,7 @@ const baseRender=renderOS;renderOS=function(){if(media?.isConnected)media.remove
    }
   }
   body.addEventListener('scroll',()=>{if(body.isConnected)scrollMemory.set(key,body.scrollTop)},{passive:true});
+  if(state.route==='topic')bindTopicScroll(body);
  }
  loadVisibleCovers(body);const form=document.querySelector('#bili-search-form');if(form)form.onsubmit=e=>{e.preventDefault();doSearch(form.elements.query.value)};const importer=document.querySelector('#bili-import-form');
  if(importer) importer.onsubmit=e=>{
@@ -626,10 +1264,45 @@ const baseRender=renderOS;renderOS=function(){if(media?.isConnected)media.remove
    document.querySelector('#bili-web-import-note').textContent='导入失败，请检查记录格式或浏览器存储。';
   }
  };
- if(state.route==='player')mountMedia();}};
-function doSearch(q){state.query=String(q||'').trim().slice(0,80);if(!state.query){state.notice='请输入搜索词';draw('query');return}state.route='search';if(state.mode==='live')loadLive(true);else{state.items=discovery.search(state.query);state.error='';state.notice='来自本机片库';draw(state.items.length?'video:'+state.items[0].id:undefined)}}
+ if(playingRoute()){
+  mountMedia();
+  const part = document.querySelector('.bili-episode-track [aria-pressed="true"]');
+  if(part) {
+   const track = part.parentElement;
+   const item = part.getBoundingClientRect(), viewport = track.getBoundingClientRect();
+   if(item.right>viewport.right-12)track.scrollLeft+=item.right-viewport.right+12;
+  }
+ }}};
+
+function doSearch(q) {
+  state.query=String(q||'').normalize('NFKC').trim().slice(0,256);
+  searchFilter='all';
+  searchResult=null;
+  if (!state.query) {
+    generation++;
+    state.busy=false;
+    state.items=[];
+    state.error='';
+    state.notice='';
+    draw('query');
+    return;
+  }
+  state.route='search';
+  void loadSearch();
+}
 const click=osClick;osClick=async function(e){const b=e.target.closest('[data-bili-id]');if(!b||!active())return click(e);const id=b.dataset.biliId;if(b.matches('input,select,textarea,a')||id==='submit')return;
- if(id==='back')return back();if(id==='search'){if(state.route==='search'){focus('query');return}go('search',false);Object.assign(state,searchSession);draw('query');return}if(id==='connect'){
+ if(id==='shorts'){if(!shortRoute())return openShorts();return;}
+ if(id==='short-stage'){
+  if(performance.now()<skipShortClickUntil||shorts.menu)return;
+  if(media?.paused)media.play().catch(()=>{});
+  return shortMenu(true);
+ }
+ if(id==='short-prev'||id==='short-next'||id==='short-skip')return moveShort(id==='short-prev'?-1:1);
+ if(id==='short-retry')return watchVideo(false,true);
+ if(id==='short-reload')return moveShort(1);
+ const reaction=shortActions.find(action=>action[0]===id);
+ if(reaction)return shortAction(reaction,b);
+ if(id==='back')return back();if(id==='search'){if(state.route==='search'){focus('query');return}go('search',false);Object.assign(state,searchSession);searchResult=lastSearchResult;searchFilter=lastSearchFilter;draw('query');return}if(id==='connect'){
   if(state.route==='connect')return;
   go('connect');
   const gen=generation;
@@ -637,13 +1310,49 @@ const click=osClick;osClick=async function(e){const b=e.target.closest('[data-bi
   if(active()&&gen===generation) draw();
   return;
  }
- if(id==='featured'){if(currentSection()!=='featured')shelf('推荐',discovery.featured());return;}
- if(id==='recent'||id==='my-recent'){if(state.route!=='home'){homeOrder=null;go('home')}return;}
+ if(id==='featured'){if(state.route!=='featured')go('featured');return;}
+ if(id==='refresh-feed')return refreshFeed();
+ if(id.startsWith('hot:')||id.startsWith('category:')){const item=cardVideo(id);if(item)return detail(item.id,true,item);return;}
+ if(id.startsWith('related:'))return openRecommendation(id.slice(8));
+ if(id==='recent'||id==='my-recent'){if(state.route!=='home'){go('home');return refreshFeed();}return;}
+ if(id==='library-tools')return showPanel('library-tools');
+ if(id.startsWith('library:')){const item=cardVideo(id);if(item)return detail(item.id,true,item);return;}
  if(id==='later')return shelf('稍后看',discovery.later().map(catalog));
- if(id==='topics')return go('topics');
- if(id.startsWith('topic:'))return shelf(id.slice(6),discovery.byTopic(id.slice(6)));
+ if(id==='topics'){if(state.route!=='topics')go('topics');return;}
+ if(id.startsWith('topic:'))return openTopic(id.slice(6));
+ if(id.startsWith('topic-video:')||id.startsWith('search-video:')){const item=cardVideo(id);if(item)return detail(item.id,true,item);return;}
+ if(id.startsWith('search-filter:')||id.startsWith('search-creator:')){
+  searchFilter=id.split(':')[1];
+  draw(id);
+  return;
+ }
  if(id==='import')return go('import');
  if(id==='sample-shelf')return shelf('交互样片',samples);
+ if(id==='menu-watch'){
+  const video = menuVideo;
+  state.panel = '';
+  return detail(video.id,true,video,state.route==='player');
+ }
+ if(id==='save-like'||id==='menu-like'){
+  const video = id==='save-like'?selected():menuVideo;
+  try { discovery.toggleLike(video); }
+  catch { state.notice='浏览器未能保存点赞。'; }
+  if(id==='menu-like') draw(id);
+  else {
+   const liked = discovery.hasLike(video.id);
+   const label = liked?'取消点赞':'点赞';
+   b.setAttribute('aria-pressed',String(liked));
+   b.setAttribute('aria-label',label);
+   b.title = label;
+  }
+  return;
+ }
+ if(id==='menu-later'){
+  try { discovery.toggleLater(menuVideo); }
+  catch { state.notice='本机存储不可用，无法保存稍后看。'; }
+  draw('menu-later');
+  return;
+ }
  if(id==='save-later'){
   try { discovery.toggleLater(selected()); }
   catch { state.notice='本机存储不可用，无法保存稍后看。'; }
@@ -662,19 +1371,23 @@ const click=osClick;osClick=async function(e){const b=e.target.closest('[data-bi
  if(id==='web-favorites')return shelf('B 站网页收藏',discovery.webFavorites(),'来自最近一次网页导入');
  if(id==='cloud-history')return cloudShelf('history');
  if(id==='cloud-folders')return cloudShelf('folders');
- if(id.startsWith('folder:'))return cloudShelf('favorites',id.slice(7));if(id==='cache-list'){await refreshCache();go('cache');return}if(id==='demo'){generation++;state.busy=false;state.mode='demo';state.items=[];state.error='';state.notice='';if(state.route==='search'&&state.query)doSearch(state.query);else draw();return}if(id==='live'){go('shelf');viewTitle='B 站热门';return loadLive()}if(id==='live-search'){state.mode='live';if(state.query)return loadLive(true);state.items=[];state.notice='';draw('query');return}if(id==='retry')return loadLive(state.route==='search');if(id.startsWith('term:'))return doSearch(id.slice(5));if(id.startsWith('video:'))return detail(id.slice(6),true);
+ if(id.startsWith('folder:'))return cloudShelf('favorites',id.slice(7));if(id==='cache-list'){await refreshCache();go('cache');return}if(id==='demo'){generation++;state.busy=false;state.mode='demo';state.items=[];state.error='';state.notice='';if(state.route==='search'&&state.query)doSearch(state.query);else draw();return}if(id==='live-search'){state.mode='live';if(state.query)return loadSearch();state.items=[];state.notice='';draw('query');return}if(id==='retry')return loadSearch();if(id.startsWith('term:'))return doSearch(id.slice(5));if(id.startsWith('video:'))return detail(id.slice(6),true);
  if(id==='danmaku-options')return showPanel('danmaku-options');
  if(id==='danmaku-switch'||id==='danmaku-curated'){
   if(id==='danmaku-switch')state.danmaku=!state.danmaku;
   else if(state.danmaku)state.curated=!state.curated;
   persist();
-  draw(id);
+  clearOverlay();
+  if (!state.panel) {
+    const control = document.querySelector('[data-bili-id="danmaku-switch"]');
+    control?.setAttribute('aria-pressed', String(state.danmaku));
+    const key = selected().id + ':' + state.part;
+    if (state.danmaku && commentTracks.get(key)?.error) commentTracks.delete(key);
+    updateOverlay();
+  } else draw(id);
   return;
  }
- if(id==='watch-more')return showPanel('watch-more');
- if(id==='watch-info')return detail(selected().id);
  if(id==='danmaku')return openDanmaku();
- if(id==='next-part')return changePart(state.part+1);
 
  if(id==='watch')return watchVideo();if(id==='parts')return showPanel('parts','part:'+state.part);if(id.startsWith('part:'))return changePart(+id.slice(5));
  if(id==='settings')return showPanel('settings');if(id==='cache-one')return showPanel('cache');if(id==='speed')return showPanel('speed');if(id==='close')return back();if(id==='download')return download();
@@ -682,12 +1395,12 @@ const click=osClick;osClick=async function(e){const b=e.target.closest('[data-bi
  if(id==='toggle'&&media?.tagName==='VIDEO'){try{if(media.paused)await media.play();else media.pause();updateMedia()}catch{state.notice='播放被浏览器阻止，请再次确认播放。';const el=document.querySelector('#bili-media-error');if(el){el.hidden=false;el.textContent=state.notice}}return}if(id==='rewind'||id==='forward'){skip(id);return}
  if(id==='fullscreen'){setImmersive(!immersive);return}
 
- if(id==='retry-source')return watchVideo(false,true);if(id==='embed-activate'){if(media?.tagName==='IFRAME'){if(!media.getAttribute('src'))media.src=media.dataset.embedSrc;media.hidden=false;media.focus();}return}if(id==='official-help'){state.notice='设备按键暂不能调整官方播放器的镜像、倍速和字幕。可在 B 站继续观看，或用本地样片体验适配操作。';const el=document.querySelector('#bili-media-error');if(el){el.hidden=false;el.textContent=state.notice}return}
+ if(id==='retry-play')return watchVideo(false,true);
  if(id.startsWith('offline:')){const item=samples.find(v=>v.id===id.slice(8));if(!item)return;state.selected=item;state.offline=true;state.part=1;go('player');return}if(id.startsWith('remove:')){await transaction('readwrite',s=>s.delete(id.slice(7)));await refreshCache();draw();return}
 };
 function changePart(part) {
   state.panel='';
-  if(part===state.part){draw('parts');return;}
+  if(part===state.part){if(state.route!=='player')draw('parts');return;}
   const playing = media?.tagName==='VIDEO' && !media.paused;
   if(media?.tagName==='VIDEO')saveProgress(media,selected().id,state.part);
   media?.pause?.();
@@ -708,8 +1421,8 @@ function setImmersive(enabled) {
   }
 }
 function skip(id) {
-  if(!active() || state.route!=='player' || state.panel || media?.tagName!=='VIDEO' || !Number.isFinite(media.duration))return;
-  const step=id==='rewind'?-5:5;
+  if(!active() || !playingRoute() || state.panel || media?.tagName!=='VIDEO' || !Number.isFinite(media.duration))return;
+  const step=id==='rewind'?-10:10;
   media.currentTime=Math.max(0,Math.min(media.duration,media.currentTime+step));
   updateMedia();
 }
@@ -760,18 +1473,78 @@ window.addEventListener('click',event=>{
   }
 },true);
 
-function navigateFocus(el, candidates, dir){
- const app=el?.closest('.bili-app'),tabs=el?.closest('.bili-section-bar'),feed=el?.closest('.bili-video-list');
- if(!app||!app.querySelector('.bili-section-bar'))return null;
- const isTab=x=>x.el.closest('.bili-section-bar'), isContent=x=>app.contains(x.el)&&!isTab(x);
- if(tabs){const row=candidates.filter(isTab),index=row.findIndex(x=>x.el===el);return {target:dir==='down'?candidates.find(isContent):dir==='left'?row[index-1]:dir==='right'?row[index+1]:null};}
- if(dir==='up'&&candidates.find(isContent)?.el===el)return {target:candidates.find(x=>isTab(x)&&x.el.hasAttribute('aria-current'))};
- if(feed&&(dir==='left'||dir==='right')&&getComputedStyle(feed).display!=='grid')return {target:null};
- return null;
+const cardTarget = target => target.closest?.('.bili-video-card,.bili-hero');
+let cardHold;
+function stopCardHold() {
+  if (!cardHold) return;
+  clearTimeout(cardHold.timer);
+  cardHold.target.classList.remove('bili-card-holding');
+  cardHold = null;
 }
-window.BilibiliService={scope,back,navigateFocus,open(){state.panel='';osNavigate('bilibili');requestAnimationFrame(()=>{if(active())window.LegoGamepad?.refreshFocus(true)})},snapshot(){return {route:state.route,mode:state.mode,panel:state.panel,mirror:state.mirror,rate:state.rate,subtitle:state.subtitle,offline:state.offline}}};
+function startCardHold(event, target) {
+  stopCardHold();
+  target.classList.add('bili-card-holding');
+  const hold = {target,x:event.clientX,y:event.clientY};
+  hold.timer = setTimeout(()=>{
+    stopCardHold();
+    if (target.isConnected && !state.panel) openCardMenu(target);
+  },550);
+  cardHold = hold;
+}
+document.addEventListener('pointerdown', event => {
+  const target = cardTarget(event.target);
+  if (target && event.button === 0) startCardHold(event,target);
+});
+document.addEventListener('pointermove', event => {
+  if (cardHold && Math.hypot(event.clientX-cardHold.x,event.clientY-cardHold.y)>12) stopCardHold();
+});
+for (const type of ['pointerup','pointercancel','blur']) window.addEventListener(type,stopCardHold,true);
+document.addEventListener('contextmenu', event => {
+  const target = cardTarget(event.target);
+  if (target && !state.panel && openCardMenu(target)) event.preventDefault();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && event.repeat && state.panel === 'card-menu') { event.preventDefault(); return; }
+  const target = cardTarget(event.target);
+  if (!target || state.panel) return;
+  if (event.key.toLowerCase() === 'm' && openCardMenu(target)) event.preventDefault();
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  if (!event.repeat) startCardHold(event,target);
+});
+document.addEventListener('keyup', event => {
+  if (event.key !== 'Enter' || !cardHold || cardHold.x !== undefined) return;
+  const target = cardHold.target;
+  stopCardHold();
+  if (target.isConnected && !state.panel) target.click();
+});
+// Direction scoring from the 0d7baea standalone shell, adapted to Lego focus records.
+function navigateFocus(el,candidates,dir){
+ const app=el?.closest('.bili-app');if(!app||el.matches('input,textarea,select'))return null;
+ const controls=candidates.filter(x=>app.contains(x.el)&&x.el.hasAttribute('data-bili-id'));
+ const active=controls.find(x=>x.el===el);if(!active)return null;
+ const scroller=el.closest('.bili-browse-scroll');
+ const selector='.bili-video-card,.bili-hero,.bili-topic-tile,.bili-search-person';
+ if(dir==='up'&&scroller){
+  const above=controls.filter(x=>scroller.contains(x.el)&&x.el.matches(selector)&&x.el.getBoundingClientRect().top<el.getBoundingClientRect().top-8);
+  if(above.length){
+   const top=Math.max(...above.map(x=>x.el.getBoundingClientRect().top));
+   return {target:above.filter(x=>top-x.el.getBoundingClientRect().top<=8).sort((a,b)=>Math.abs(a.x-active.x)-Math.abs(b.x-active.x))[0]};
+  }
+  if(el.matches(selector)){scroller.scrollTop=0;return {target:controls.find(x=>x.el.matches('.bili-section-bar [aria-current=page]'))};}
+ }
+ const axis=dir==='left'||dir==='right'?'x':'y',cross=axis==='x'?'y':'x',sign=dir==='left'||dir==='up'?-1:1;
+ const score=x=>(x[axis]-active[axis])*sign+3*Math.abs(x[cross]-active[cross]);
+ return {target:controls.filter(x=>(x[axis]-active[axis])*sign>2).sort((a,b)=>score(a)-score(b))[0]};
+}
+window.BilibiliService={scope,back,navigateFocus,open(){state.panel='';osNavigate('bilibili');if(isFeed())void refreshFeed();requestAnimationFrame(()=>{if(active())window.LegoGamepad?.refreshFocus(true)})},snapshot(){return {route:state.route,mode:state.mode,panel:state.panel,mirror:state.mirror,rate:state.rate,subtitle:state.subtitle,offline:state.offline}}};
 window.LegoHandoffs?.entries.push({id:'bilibili',name:'Bilibili',glyph:'play'});
 const nav=osNavigate;osNavigate=function(page){if(active()&&page!=='bilibili'){stopPoll();remember();media?.pause?.()}return nav(page)};
-document.addEventListener('DOMContentLoaded',()=>{if(!osData)bootOS()},{once:true});
+document.addEventListener('keydown',event=>{
+  if (state.route!=='search' || event.target.dataset?.biliId!=='query' || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  focus(event.key==='ArrowUp'?'search':'term:动画');
+});
+
 if(new URLSearchParams(location.search).get('service')==='bilibili'){const auto=setInterval(()=>{if(osData){clearInterval(auto);window.BilibiliService.open()}},100)}
 })();

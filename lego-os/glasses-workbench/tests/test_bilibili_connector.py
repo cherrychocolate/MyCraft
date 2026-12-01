@@ -11,7 +11,7 @@ class ConnectorTests(unittest.TestCase):
     with self.assertRaises(ValueError):b.route('/api/bilibili/video',{'id':[ident]})
    req.assert_not_called()
  def test_search_result_strips_highlight_and_never_creates_stream(self):
-  with patch.object(b,'_request',return_value={'result':[{'bvid':'BV1xx411c7mD','title':'<em>镜像</em> &amp; 测试','author':'UP'}]}):
+  with patch.object(b,'_request',return_value={'result':[{'result_type':'video','data':[{'bvid':'BV1xx411c7mD','title':'<em>镜像</em> &amp; 测试','author':'UP'}]}]}):
    data=b.route('/api/bilibili/search',{'q':['镜像']});v=data['items'][0]
    self.assertEqual(v['title'],'镜像 & 测试');self.assertEqual(v['mode'],'official');self.assertNotIn('stream',v);self.assertFalse(v['rights']['offline'])
  def test_empty_search_is_rejected(self):
