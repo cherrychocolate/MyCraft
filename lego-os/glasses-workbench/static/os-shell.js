@@ -1,7 +1,7 @@
 /* Standalone OS consumes immutable releases. Draft globals never become running service state. */
 let osData=null,osRevision=0,osReleases=[],osPage='home',osActive=null,osOverlay=null,osInstances=new Map(),osSaving=Promise.resolve(),osScale=.65,osBusy=false,osError='',osFramework=null,osOverlayReturn=null,osScrolls=new Map(),osViewKey=null,osPendingWrites=0;
 const osDisplaySize=()=>window.LegoDisplay?.size()||{width:600,height:800};
-let osInstalled=()=>Object.entries(osData?.installed||{}).filter(([,v])=>v.enabled).map(([id,v])=>({id,release:osReleases.find(r=>r.id===v.releaseId)})).filter(x=>x.release&&x.release.mode!=='watchface');
+const osInstalled=()=>Object.entries(osData?.installed||{}).filter(([,v])=>v.enabled).map(([id,v])=>({id,release:osReleases.find(r=>r.id===v.releaseId)})).filter(x=>x.release&&x.release.mode!=='watchface');
 async function bootOS(){if(osBusy)return;osBusy=true;try{if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));const [r,f]=await Promise.all([api('os'),api('os-framework')]);osData=r.state;osRevision=r.revision;osReleases=r.releases;osFramework=f.framework;const launch=new URLSearchParams(location.search).get('launch');osBusy=false;renderOS();if(launch&&osInstalled().some(x=>x.id===launch))await osLaunch(launch)}catch(e){osBusy=false;$('#app').innerHTML='<div class="empty">OS 加载失败：'+esc(e.message)+'<button onclick="bootOS()">重试</button></div>'}}
 render=function(){if(!osData){bootOS();return}renderOS()};
 function persistOS(){osPendingWrites++;const snapshot=structuredClone(osData);osSaving=osSaving.catch(()=>{}).then(async()=>{try{const r=await api('os-state',{state:snapshot,expected:osRevision});osRevision=r.revision}catch(e){osError='OS 状态未保存：'+e.message;renderOS();throw e}finally{osPendingWrites--}});osSaving.catch(()=>{});return osSaving}
@@ -9,7 +9,13 @@ function osVisibleNotifications(){return (osData.notifications||[]).filter(n=>![
 function osNotify(title,message,serviceId){osData.notifications.unshift({id:uid(),title,message,serviceId,at:Date.now(),read:false});osData.notifications=osData.notifications.slice(0,100);persistOS()}
 function osInstance(id){let instance=osInstances.get(id);const r=osInstalled().find(x=>x.id===id)?.release;if(!r)return null;if(!instance||instance.releaseId!==r.id){if(instance)instance.s.generation++;const doc=structuredClone(r.snapshot),user=osData.userdata[id]||{};for(const key of ['timetable','redditState'])if(user[key])doc[key]=structuredClone(user[key]);if(doc.template==='calendar'&&!doc.timetable)doc.timetable=ttSeed();instance={releaseId:r.id,release:r,doc,s:{status:'idle',route:'today',stack:[],focus:'window',date:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),clock:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date()),calendarMode:doc.runtimeConfig?.calendarMode||'local',widgets:ServiceSurfaces.widgets(doc.presentation?.widgets||[{id:'default',kind:'schedule',size:'small'}]),steps:[],results:{},generation:0,device:'OS 模拟输入'},proto:{page:doc.startPage,stack:[]}};osInstances.set(id,instance)}return instance}
 async function osRun(id){const i=osInstance(id);if(!i)return;if(i.release.mode==='prototype'){i.s.status='ready';renderOS();return}const generation=++i.s.generation;i.s.status='running';i.s.error='';renderOS();const work={...i.s};try{const result=await ServiceRuntime.execute(i.doc,runtimeHandlers(i.doc,work),steps=>{if(generation!==i.s.generation)return;i.s.steps=structuredClone(steps);renderOS()},()=>generation!==i.s.generation);if(generation!==i.s.generation)return;Object.assign(i.s,result,{calendar:work.calendar,weather:work.weather,weatherSource:work.weatherSource,calendarSource:work.calendarSource,caption:work.caption,error:result.steps.find(s=>s.status==='failed')?.error||''});osNotify(i.doc.name,result.status==='ready'?'服务已就绪':'服务执行失败，请查看运行详情',id)}catch(e){i.s.status='failed';i.s.error=e.message;osNotify(i.doc.name,e.message,id)}renderOS()}
-async function osLaunch(id){osActive=id;osPage='app';osOverlay=null;const i=osInstance(id);renderOS();if(i&&['idle','stopped'].includes(i.s.status))await osRun(id)}
+async function osLaunch(id){
+ osActive=id;osPage='app';osOverlay=null;const i=osInstance(id);
+ // The same-origin GlassTube Web app fetches content on demand. Running the
+ // legacy video workflow would repeatedly replace its embedded player.
+ if(i?.doc.template==='video'&&i.doc.videoConfig?.youtubeProvider==='official'){i.s.status='ready';renderOS();return;}
+ renderOS();if(i&&['idle','stopped'].includes(i.s.status))await osRun(id);
+}
 function osHome(){osPage='home';osOverlay=null;renderOS()}
 function osNavigate(page){osPage=page;osOverlay=null;renderOS()}
 function osSaveBusiness(i){osData.userdata[i.release.sourceId]={timetable:i.doc.timetable,redditState:i.doc.redditState};persistOS()}
@@ -40,14 +46,21 @@ async function osAskModel(text){if(osVoiceState.busy)return;const v=osVoiceState
 osVoiceSubmit=async function(e){e.preventDefault();const text=String(new FormData(e.target).get('text')||'').trim();if(text)await osAskModel(text)};
 async function osSpeak(redraw=true){
  const v=osVoiceState,generation=window.PersonalAgent?.generation(),text=v.answer;if(!text?.trim())return;
+ if(v.agentModel==='Muse'){
+  if(!v.audio?.startsWith('data:audio/mpeg;base64,')){v.stage='Muse 原声未返回';if(redraw)renderOS();return;}
+  osAudioPlayer?.pause();const player=new Audio(v.audio);osAudioPlayer=player;player.volume=(osData.settings.volume??60)/100;
+  try{await player.play();if(generation!==window.PersonalAgent?.generation()){player.pause();return;}v.stage='正在播报 · Muse';}
+  catch{v.stage='Muse 原声无法播放';}
+  if(redraw)renderOS();return;
+ }
  const current=()=>generation===window.PersonalAgent?.generation(),chunks=LegoSpeechChunks(text, text.length>150?96:240),pending=new Map();let index=0;
- v.synthesizing=true;v.stage='正在生成语音';v.speechError='';v.audioParts=[];osAudioPlayer?.pause();if(redraw)renderOS();
+ v.synthesizing=true;v.stage='正在生成语音';v.error='';v.audioParts=[];osAudioPlayer?.pause();if(redraw)renderOS();
  const load=n=>{if(!pending.has(n))pending.set(n,(async()=>{if(!current())throw Error('已取消');const r=await api('speech-tts',{text:chunks[n]});if(!current())throw Error('已取消');v.audioParts[n]=r.url;return r.url})());return pending.get(n)};
  const play=async n=>{if(!current()||n>=chunks.length)return;v.synthesizing=true;const urlPromise=load(n);if(n+1<chunks.length)load(n+1).catch(()=>{});const url=await urlPromise;if(!current())return;v.synthesizing=false;v.audio=v.audioParts[0];if(osAudioPlayer)osAudioPlayer.pause();const player=new Audio(url);osAudioPlayer=player;player.volume=(osData.settings.volume??60)/100;
  player.onended=async()=>{if(!current())return;index=n+1;if(index<chunks.length){v.stage='正在生成后续语音';renderOS();try{await play(index)}catch(e){if(current()){v.synthesizing=false;v.error='后续语音未完成，请重试播报';renderOS()}}}else{v.stage='播报完成';renderOS()}};
  try{await player.play();if(!current()){player.pause();return}v.stage='正在播报';if(v.timing&&n===0&&v.timing.audioMs==null)v.timing.audioMs=Math.round(performance.now()-v.timing.started)}catch{v.stage='语音已就绪，请点击播放'}
  if(redraw||n>0)renderOS();};
- try{await play(0)}catch(e){if(!current())return;v.synthesizing=false;v.speechError=e.message||'语音生成失败';v.stage='语音未完成'}if(redraw)renderOS();
+ try{await play(0)}catch(e){if(!current())return;v.synthesizing=false;v.error='语音生成失败，文字回答已保留';v.stage='语音未完成'}if(redraw)renderOS();
 }
 async function wavFromRecording(blob){const context=new OfflineAudioContext(1,1,16000);const buffer=await context.decodeAudioData(await blob.arrayBuffer()),samples=buffer.getChannelData(0),count=samples.length,bytes=new ArrayBuffer(44+count*2),view=new DataView(bytes),write=(at,s)=>[...s].forEach((c,i)=>view.setUint8(at+i,c.charCodeAt(0)));write(0,'RIFF');view.setUint32(4,36+count*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,buffer.sampleRate,true);view.setUint32(28,buffer.sampleRate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,count*2,true);for(let n=0;n<count;n++)view.setInt16(44+n*2,Math.max(-1,Math.min(1,samples[n]))*(samples[n]<0?32768:32767),true);return new Blob([bytes],{type:'audio/wav'})}
 async function osTranscribe(blob){const v=osVoiceState;v.busy=true;v.error='';v.stage='正在调用 Qwen ASR';renderOS();try{const reader=new FileReader(),data=await new Promise((resolve,reject)=>{reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob)});const r=await api('speech-asr',{audio:data});v.busy=false;v.transcript=r.text;await osAskModel(r.text)}catch(e){v.busy=false;v.error='ASR：'+e.message;v.stage='语音识别失败';renderOS()}}

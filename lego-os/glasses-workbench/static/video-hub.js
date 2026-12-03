@@ -16,19 +16,19 @@ function chooseVideo(s,arg){
 function render(d,s){const c=channel(s),feed=data(d,s),store=library(d),items=feed?.items||[],saved=Object.values(store.items).filter(p=>store.saved.includes(key(p))),isSaved=s.route==='saved',list=isSaved?saved:items,post=allVideos(d,s).find(p=>key(p)===s.videoPost),detail=s.route==='video-detail'&&post;
 const b=(text,a,arg='',extra='')=>`<button data-action="${a}" data-arg="${esc(arg)}" ${extra}>${esc(text)}</button>`;
 if(typeof osPage!=='undefined'&&c==='youtube'&&d.videoConfig?.youtubeProvider==='official'){
- const id=detail&&/^[A-Za-z0-9_-]{11}$/.test(post.id)?'?video='+post.id:'';
- return '<div class="lego-source-host"><iframe data-glass-source title="GlassTube" allow="autoplay; encrypted-media; fullscreen" src="/glasstube/'+id+'"></iframe></div>';
+ const id=/^[A-Za-z0-9_-]{11}$/.test(s.videoHandoff||'')?'&video='+s.videoHandoff:'';
+ return '<div class="lego-source-host"><iframe data-glass-source title="GlassTube" allow="autoplay; encrypted-media; fullscreen" src="/glasstube/?v=skills-2'+id+'"></iframe></div>';
 }
 if(detail&&post.sourcePlatform==='youtube'&&/^[a-zA-Z0-9_-]{11}$/.test(post.id)&&embed(post)&&window.LegoYouTubePlayer){
  const queue=playlist(d,s), index=queue.findIndex(x=>key(x)===s.videoPost);
  const hasNext=index>=0&&(index<queue.length-1||(s.videoTab==='search'&&d.videoConfig?.youtubeProvider==='official'&&!!feed?.nextPageToken));
  const details=`<details class="lego-yt-details"><summary>视频信息</summary><p>${esc(post.excerpt||'暂无简介')}</p>${d.videoConfig?.youtubeProvider==='official'?'<div data-yt-comments></div>':''}<div class="video-detail-actions">${b(store.saved.includes(key(post))?'取消本地收藏':'本地收藏','video-save',key(post))}${b(store.following.includes(post.author)?'取消本地关注':'本地关注','video-follow',post.author)}</div></details>`;
- return window.LegoYouTubePlayer.render(post,hasNext,details,store,queue.slice(index+1,index+9));
+ return window.LegoYouTubePlayer.render(post,hasNext,details,store,queue.slice(index+1,index+9)); 
 }
 if(!detail&&c==='youtube'&&window.LegoYouTubePlayer)return window.LegoYouTubePlayer.renderList(list,s.videoQuery||d.videoConfig?.query||'',isSaved?'library':s.videoTab||'home',!!(s.refreshing||s.status==='running'),store,s.route==='video-topic-detail'?s.videoTopic:'',!!(feed?.nextPageToken&&d.videoConfig?.youtubeProvider==='official'));
 const title=names[c]||'视频',query=s.videoQuery||d.videoConfig?.query||'AR glasses';
 let html=`<section class="video-app" aria-busy="${!!(s.refreshing||s.status==='running')}"><header class="video-app-head"><div><h1>${esc(title)}</h1><p>${detail?'视频详情':isSaved?'本地收藏 · '+saved.length:esc(query)}</p></div><div class="video-head-actions">${b('搜索','video-search-open','','aria-label="搜索视频"')}${b('⋯','video-menu','','aria-label="视频更多选项"')}</div></header>`;
-if(detail){const player=embed(post),youtube=post.sourcePlatform==='youtube',url=player?new URL(player):null;if(youtube&&url){url.searchParams.set('enablejsapi','1');const origin=globalThis.location?.origin||'http://127.0.0.1:8765';url.searchParams.set('origin',origin);url.searchParams.set('widget_referrer',origin+'/');if(s.videoAutoPlay===post.id){url.searchParams.set('autoplay','1');url.searchParams.set('mute','1')}}html+=`<section class="video-player">${url?`<iframe title="${esc(names[post.sourcePlatform])} 官方播放器" src="${esc(url.href)}" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;height:310px;border:0"></iframe>${post.sourcePlatform==='youtube'?b('播放','video-play','','data-focus-default aria-label="播放视频"')+b('暂停','video-pause','','aria-label="暂停视频"'):''}${b('全屏','video-fullscreen','','aria-label="全屏播放"')}`:'<p>当前视频仅支持在原平台播放。</p>'}</section><h2 class="video-detail-title">${esc(post.title)}</h2><p class="video-author">${esc(post.author||'作者未提供')}</p><div class="video-detail-actions">${b(store.saved.includes(key(post))?'取消本地收藏':'本地收藏','video-save',key(post))}${b(store.following.includes(post.author)?'取消本地关注':'本地关注','video-follow',post.author)}</div><p class="sv-post-excerpt">${esc(post.excerpt||'暂无简介')}</p><a class="video-source-link" href="${safeUrl(post.url)}" target="_blank" rel="noopener">${youtube?'在 YouTube 打开 ↗':'在原平台观看 ↗'}</a><h3>同一搜索的其他视频</h3>${items.filter(p=>key(p)!==s.videoPost).slice(0,4).map(p=>b(p.title,'video-detail',key(p),'class="video-related"')).join('')}`}
+if(detail){const url=embed(post);html+=`<section class="video-player">${url?`<iframe title="${esc(names[post.sourcePlatform])} 官方播放器" src="${url}${post.sourcePlatform==='youtube'?'?enablejsapi=1&origin='+encodeURIComponent(typeof location!=='undefined'?location.origin:'http://127.0.0.1:8765')+(s.videoAutoPlay===post.id?'&autoplay=1&mute=1':''):''}" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;height:310px;border:0;background:#000"></iframe>${post.sourcePlatform==='youtube'?b('播放','video-play','','data-focus-default aria-label="播放视频"')+b('暂停','video-pause','','aria-label="暂停视频"'):''}${b('全屏','video-fullscreen','','aria-label="全屏播放"')}`:'<p>当前视频仅支持在原平台播放。</p>'}</section><h2 class="video-detail-title">${esc(post.title)}</h2><p class="video-author">${esc(post.author||'作者未提供')}</p><div class="video-detail-actions">${b(store.saved.includes(key(post))?'取消本地收藏':'本地收藏','video-save',key(post))}${b(store.following.includes(post.author)?'取消本地关注':'本地关注','video-follow',post.author)}</div><p class="sv-post-excerpt">${esc(post.excerpt||'暂无简介')}</p><a class="video-source-link" href="${safeUrl(post.url)}" target="_blank" rel="noopener">在原平台查看完整内容与评论 ↗</a><h3>同一搜索的其他视频</h3>${items.filter(p=>key(p)!==s.videoPost).slice(0,4).map(p=>b(p.title,'video-detail',key(p),'class="video-related"')).join('')}`}
 else html+=`<div class="video-feed">${list.map((p,index)=>`<article class="video-card"><button class="video-tile" data-action="video-detail" data-arg="${esc(key(p))}" ${index===0?'data-focus-default':''} aria-label="${esc(p.title)}">${p.media?.images?.[0]?`<img src="${safeUrl(p.media.images[0])}" alt="" class="video-thumbnail" loading="lazy" referrerpolicy="no-referrer">`:'<span class="video-thumbnail video-no-cover" aria-hidden="true">▶</span>'}<strong>${esc(p.title)}</strong><span class="video-author">${esc(p.author||'作者未提供')}</span></button></article>`).join('')||`<div class="video-empty"><p>${s.status==='running'||s.refreshing?'正在查找视频…':isSaved?'还没有本地收藏':'还没有视频结果'}</p>${isSaved?b('查看搜索结果','route','today'):b('读取内容','video-load')}</div>`}</div>${list.length?'<p class="video-end">本次共 '+list.length+' 条'+(isSaved?'收藏':'结果')+'</p>':''}`;
 return html+'</section>'}
 
@@ -80,7 +80,6 @@ async function playFromAssistant(serviceId,feed,videoId){
  i.s.status='ready';
  i.s.updatedAt=feed.at*1000;
  i.s.lastRefreshError='';
- await osLaunch(serviceId);
  i.s.videoChannel='youtube';
  i.s.videoTab='search';
  i.s.videoQueue=null;
@@ -88,9 +87,9 @@ async function playFromAssistant(serviceId,feed,videoId){
  i.s.videoRanking=feed.ranking;
  i.s.videoFeeds={...i.s.videoFeeds,youtube:feed};
  i.s.route='today';
- chooseVideo(i.s,key(video));
- i.s.videoAutoPlay=video.id;
- renderOS();
+ if(i.doc.videoConfig?.youtubeProvider==='official')i.s.videoHandoff=video.id;
+ else {chooseVideo(i.s,key(video));i.s.videoAutoPlay=video.id;}
+ await osLaunch(serviceId);
  window.LegoGamepad?.focusElement?.($('.lego-yt [data-action=yt-play]'));
 }
 function markWatched(id, position){
@@ -102,6 +101,7 @@ if(typeof osPage!=='undefined')window.LegoGlassSource={
  item(id){const i=osInstance(osActive);return i&&allVideos(i.doc,i.s).find(p=>p.id===id);},
  async search(query){return connectorAPI('youtube/search',{query,ranking:'relevance',maxResults:12});},
  key(key){if(document.querySelector('.lego-voice-panel,.os-overlay,#modal[open]'))return false;return !!document.querySelector('[data-glass-source]')?.contentWindow?.LegoSourceControls?.key(key);},
+ flush(){try{document.querySelector('[data-glass-source]')?.contentWindow?.LegoSourceControls?.flush();}catch{}},
  leave(key){if(key==='Home')window.LegoGamepad?.home();else window.LegoGamepad?.back();}
 };
 window.VideoHub={render,embed,key,data,playFromAssistant,markWatched};

@@ -2,8 +2,15 @@
 
 ## 2026-12-03
 
-- B 站的浏览与普通播放页面预留底部操作栏，滚动视频列表时仍可看到移焦、确认和返回提示。沉浸播放继续使用完整画幅。
-- Widget 看板新增哔哩哔哩入口，复用 12 月 1 日已移植的应用、播放器与数据路由。
+- 重做本地 OS 看板。即时摘要采用等高双列，完整日程独占一行；预算和番茄时钟合并进入同一布局。看板编辑统一管理服务变体和会话卡；方向键按视觉行走，返回保留卡片焦点。
+- Grok Bot 本机桥接增加独立配对口令文件，默认只监听本机；桌面客户端更新及远程配对待确认。
+
+- 本地第二阶段：旅行预算、YouTube 和番茄时钟共用技能注册、权限和 Session 存储。GlassTube 保存选片与播放器进度，Kai 可以读取并恢复；新开窗口时停在上次位置，等用户确认播放。
+- 番茄时钟可从 Kai 创建，确认后为首页、看板和应用窗口提供同一份计时状态。新增本机 MCP，仅向外部代理提供番茄时钟草稿和查询。
+
+- Kai 可用一句话创建本地旅行预算。对话、账本和看板共用一个 Session；可用控制器改账，关闭网页后由本地服务继续检查。从看板可恢复同一账本。
+- 订票 Session 经确认后只获得剩余额度和币种，不共享账目和对话；本次不接入出票服务。
+- B 站的头部标签按下后保留当前焦点。镜片内文字使用白色，老版选中态和弹层改用共用玻璃材质。
 
 ## 2026-12-01
 
@@ -17,12 +24,6 @@
 - GlassTube 增加首页、为你推荐、话题、片库、搜索五个页面。控制器点播、同列表下一条、返回原焦点和 Kai 点播交接沿用原系统流程。
 - YouTube 提前加载控制脚本并与播放器启动并行；Bilibili 不再等待详情和字幕再开播。分别记录播放器就绪和实际进入播放状态的时间。
 
-## 2026-11-27
-
-- 上线 GlassTube 应用界面，搜索结果自动聚焦首条，确认播放并在返回时恢复列表焦点。
-- 播放器支持前后跳 10 秒、当前列表下一条、字幕请求、声音与画面放大。嵌入播放受限时提供重试、下一条和 YouTube 官方入口。
-- Kai 对话内先显示真实搜索结果，确认观看后进入应用。横竖屏的控制器路径和实际开播已在本地模拟器验收。
-
 ## 2026-11-26
 
 - 统一看板 Small 卡片的外框高度（260 逻辑像素），覆盖已有内容与等待读取两种状态。
@@ -33,3 +34,9 @@
 Kai 新姿态由内置图像生成工具制作，素材保存在 `static/assistant/kai-gestures.webp`。生成提示如下。
 
 > Create one transparent 2 by 2 sprite atlas of Kai from the supplied reference. Match the indigo eyes, magenta forehead and belly, periwinkle body, four ears and tiny paws exactly. Keep poses full body with generous equal clear margins, exactly one sprite centered within each quadrant of the square atlas, no text/box/props/shadow. Upper left Kai raises the right paw to wave beside the face; upper right Kai waves the same paw farther out, body stays put; lower left Kai mid-jump with both paws raised, full head and feet visible; lower right Kai crouches gently on landing, feet close together, full body. Consistent camera framing, lighting, same size. True transparent alpha, clean edges. Sprites never touch the cell edges.
+
+## 2026-12-03 · Muse 语音与本地模拟器
+
+- Kai 优先连接已配对的个人 Muse；支持受限番茄技能、草稿确认、本地计时和断连后的文字助手。
+- 本机加入自动断句和 Muse WAV 原声实验，分别记录转写、首字与开播。已接单的请求不会重复派发，Muse 原声缺失时显示失败，不用 Qwen 代播。
+- 实体麦克风、英文识别与 800ms 首字仍待最终验收。

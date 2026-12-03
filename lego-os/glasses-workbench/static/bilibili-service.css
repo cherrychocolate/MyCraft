@@ -115,7 +115,7 @@
 }
 .os-display .bili-browsing .bili-section-bar [aria-current="page"]{background:#ffffff19!important;color:#e6e6e6!important}
 .os-display .bili-browsing .bili-section-bar :is(button:focus,button.device-focus){
-  outline:none!important;background:#fb7299!important;color:#17090e!important;box-shadow:0 0 18px #fb729970!important;
+  outline:none!important;background:#fb7299!important;color:#fff!important;box-shadow:0 0 18px #fb729970!important;
 }
 .os-display .bili-browse-scroll{
   flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
@@ -147,7 +147,7 @@
 .os-display .bili-browsing .bili-body{gap:0}
 .os-display .bili-browsing .bili-section-bar{margin:18px var(--glass-pad) 6px!important;grid-template-columns:repeat(6,minmax(0,1fr));height:auto;gap:6px;padding:5px}
 .os-display .bili-browsing .bili-section-bar button{height:46px;font-size:clamp(13px,3.2vw,18px)}
-.os-display .bili-browsing .bili-section-bar :is(button:focus,button.device-focus){background:var(--bili-accent)!important;color:#17090e!important;box-shadow:0 0 22px #fb729973!important}
+.os-display .bili-browsing .bili-section-bar :is(button:focus,button.device-focus){background:var(--bili-accent)!important;color:#fff!important;box-shadow:0 0 22px #fb729973!important}
 .os-display .bili-browse-scroll{padding:6px 0 28px;scrollbar-width:none}
 .os-display .bili-browse-hints{padding:7px var(--glass-pad);border-top:1px solid #ffffff12;font-size:13px}
 .os-display .bili-glass-shelf{margin:4px 0 6px}
@@ -245,7 +245,7 @@
 .os-display .bili-app .bili-search-sources{padding-block:0 8px}
 .os-display .bili-app .bili-search-sources button{min-height:34px;padding-inline:12px;font-size:14px}
 .os-display .bili-app .bili-search-sources button[aria-pressed=true]{color:#f6b4c7!important;border-color:#fb729978!important;background:#fb729926!important}
-.os-display .bili-app .bili-glass-chips button:is(:focus,.device-focus),.os-display .bili-app .bili-search-box button:is(:focus,.device-focus){outline:0!important;background:var(--bili-accent)!important;color:#17090e!important;box-shadow:0 0 22px #fb729973!important}
+.os-display .bili-app .bili-glass-chips button:is(:focus,.device-focus),.os-display .bili-app .bili-search-box button:is(:focus,.device-focus){outline:0!important;background:var(--bili-accent)!important;color:#fff!important;box-shadow:0 0 22px #fb729973!important}
 .os-display .bili-app .bili-search-box button:is(:focus,.device-focus) svg{color:inherit}
 .os-display .bili-app[data-route="search"] :is(.bili-note,.bili-alert){margin-inline:var(--glass-pad);font-size:16px!important}
 .os-display .bili-watching [data-bili-id="save-like"][aria-pressed=true] svg{fill:var(--bili-accent);color:var(--bili-accent)}
@@ -282,7 +282,7 @@
 @media(max-width:420px){.os-display .bili-browsing .bili-section-bar{gap:2px}.os-display .bili-browsing .bili-section-bar button{font-size:clamp(10px,3vw,13px);padding-inline:2px}}
 .os-display .bili-short-toasts{position:absolute;z-index:4;top:16px;inset-inline:16px;display:grid;justify-items:center;gap:6px;pointer-events:none}
 .os-display .bili-shorts-nav:not([hidden])+.bili-shorts-view .bili-short-toasts{top:84px}
-.os-display .bili-short-toast{width:max-content;max-width:100%;margin:0;padding:7px 14px;border-radius:999px;background:#fb7299;color:#17090e;font-size:15px;font-weight:600;text-align:center}
+.os-display .bili-short-toast{width:max-content;max-width:100%;margin:0;padding:7px 14px;border-radius:999px;background:#fb7299;color:#fff;font-size:15px;font-weight:600;text-align:center}
 .os-display .bili-short-toast:empty{display:none}
 
 /* Lego OS integration: retain source layout, inherit lens environment. */
@@ -290,26 +290,39 @@
 .os-display .bili-transport { border-radius:18px;background:var(--optic-surface);backdrop-filter:var(--optic-blur); }
 body .os-display .bili-transport button:not(.device-focus):not(:focus-visible) { background:transparent!important;border-color:transparent!important; }
 
-.os-display:has(.bili-app:not(.bili-shorts)) { overflow:hidden; }
-.os-display:has(.bili-app:not(.bili-shorts)) .os-page-surface {
-  position:absolute;
-  inset:0;
-  padding:0;
+/* Waveguide glass: the lens stays clear; only components emit a pale tint. */
+:root {
+  --video-glass: var(--optic-surface, rgb(244 249 255 / 19%));
+  --video-glass-tray: var(--optic-tray, rgb(244 249 255 / 23%));
+  --video-glass-blur: var(--optic-blur, blur(5px) saturate(1.08));
+  --video-glass-halo: var(--optic-halo, 0 1px 2px #16243e, 0 2px 8px #16243eba);
 }
-.os-display .bili-app:not(.bili-shorts) {
-  display:grid;
-  grid-template-rows:minmax(0,1fr) auto;
-  height:100%;
+
+/* No app-sized paint, including the short-video and immersive containers. */
+body .os-display .bili-app,
+body .os-display .bili-app:is(.bili-browsing,.bili-watching,.bili-immersive),
+body .os-display .bili-app :is(.bili-body,.bili-browse-scroll,.bili-shorts-view,.bili-shorts-nav,.bili-scrim) { background: transparent !important; }
+body .os-display .bili-browse-hints,
+body .os-display .bili-short-toasts { display: none; }
+
+body .os-display .bili-app :is(.bili-section-bar,.bili-video-stage,.bili-transport,.bili-sheet,.bili-short-menu,
+  .bili-short-info,.bili-short-speed,.bili-cover small,.bili-cover-parts,.bili-captions,.bili-play-status,.bili-hero-copy,.bili-watch-later,
+  .bili-search-box input,.bili-glass-chips button,.bili-part,.bili-alert,
+  .bili-card,.bili-episode-card,.bili-account-row,.bili-topic-tile,.bili-search-person,.bili-play-recovery) {
+  background: var(--video-glass) !important;
+  backdrop-filter: var(--video-glass-blur);
 }
-.os-display .bili-app:not(.bili-shorts) .bili-body { height:auto; min-height:0; }
-.os-display .bili-browse-hints {
-  justify-content:center;
-  flex-wrap:wrap;
-  min-height:40px;
-  gap:6px 16px;
-  border:0;
-  color:inherit;
-  background:var(--optic-surface,rgba(255,255,255,.16));
+body .os-display .bili-app :is(.bili-stage-fallback,.bili-media-mount,.bili-media-mount video) { background: transparent; }
+body .os-display .bili-app :is(.bili-transport,.bili-short-menu) button,
+body .os-display .bili-app :is(.bili-transport,.bili-short-menu) button svg { background: transparent !important; }
+body .os-display .bili-app :is(.bili-card,.bili-topic-tile,.bili-glass-chips button,.bili-part):is(:focus,.device-focus) {
+  background: var(--video-glass-tray) !important;
 }
-.os-display .bili-browse-hints kbd { border:0; background:rgba(255,255,255,.18); }
-.os-display .bili-immersive .bili-browse-hints { display:none; }
+body .os-display .bili-app :is(.bili-head,.bili-watch-heading,.bili-watch-info,.bili-video-card,.bili-short-info,.bili-section-bar) {
+  text-shadow: var(--video-glass-halo);
+}
+
+body .os-display .bili-app :is(.bili-transport,.bili-short-menu) button:is(:focus,.device-focus){outline:2px solid var(--bili-accent,#fb7299)!important;outline-offset:-2px;}
+
+body .os-display .bili-app :is(button,input,select,textarea,small,label,option) { color:#fff !important; }
+body .os-display .bili-app :is(.bili-section-bar button,.bili-glass-chips button):is(:focus,.device-focus){background:var(--video-glass-tray)!important;box-shadow:inset 0 0 0 2px #bceeff!important;}

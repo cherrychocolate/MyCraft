@@ -6,6 +6,9 @@ import bilibili_session
 import service_connectors
 import os_backend
 import voice_backend
+import session_runtime
+import installed_skills
+import personal_agent_relay
 import json, sqlite3, os, time, uuid, subprocess, shutil, urllib.request, urllib.parse, urllib.error, argparse
 from pathlib import Path
 from contextlib import contextmanager
@@ -125,7 +128,7 @@ class Handler(SimpleHTTPRequestHandler):
     self.send_response(200);self.send_header('Content-Type',audio['mime']);self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(audio['bytes']);return
    if path=='/api/os': return self.send(os_backend.state(connect))
    if path=='/api/os-framework': return self.send(os_backend.catalog(ROOT))
-   if path=='/api/state': return self.send({'documents':docs(),'keys':[k for k in (*PROVIDERS,'Tavily','Reddit') if SECRETS.get(k) or os.environ.get(k.upper()+'_API_KEY')],'providers':PROVIDERS})
+   if path=='/api/state': return self.send({'documents':[d for d in docs() if d['_kind'] not in installed_skills.KINDS],'keys':[k for k in (*PROVIDERS,'Tavily','Reddit') if SECRETS.get(k) or os.environ.get(k.upper()+'_API_KEY')],'providers':PROVIDERS})
    if path=='/api/connection-test':
     ident=urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get('id',[''])[0]
     return self.send(connections.snapshot(ident))
@@ -161,6 +164,20 @@ class Handler(SimpleHTTPRequestHandler):
     save(cfg,'settings',old.get('_revision'));return self.send({'ok':True})
    if path in ('/api/os-chat','/api/speech-asr','/api/speech-tts'):
     cfg=voice_backend.config(next((d for d in docs() if d['id']=='voice-config'),None));fn={'/api/os-chat':lambda:voice_backend.chat(p,cfg,SECRETS,PROVIDERS,network),'/api/speech-asr':lambda:voice_backend.asr(p,cfg,SECRETS,network),'/api/speech-tts':lambda:voice_backend.tts(p,cfg,SECRETS,network)}[path];return self.send(fn())
+   if path=='/api/lego-session': return self.send(installed_skills.registry.invoke(connect,{'skill':'travel-budget','operation':p.get('action'),'args':p},actor='os'))
+   if path=='/api/lego-skills': return self.send(installed_skills.registry.invoke(connect,p,actor='os'))
+   if path=='/api/personal-agent/turn':
+    if self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+     return self.send({'error':'请从本地模拟器操作。'},403)
+    if p.get('stream') is True:
+     self.send_response(200);self.send_header('Content-Type','application/x-ndjson');self.send_header('Connection','close');self.end_headers();self.close_connection=True
+     def emit(value):
+      self.wfile.write((json.dumps(value,ensure_ascii=False)+'\n').encode());self.wfile.flush()
+     try:emit(personal_agent_relay.turn(p,emit))
+     except ValueError:emit({'state':'uncertain'})
+     except OSError:pass
+     return
+    return self.send(personal_agent_relay.turn(p))
    if path=='/api/os-install': return self.send(os_backend.install(connect,p))
    if path=='/api/publish': return self.send(os_backend.publish(connect,p))
    if path=='/api/os-state': return self.send(os_backend.update(connect,p))
@@ -170,7 +187,7 @@ class Handler(SimpleHTTPRequestHandler):
    if path=='/api/delete':
     item=next((d for d in docs() if d['id']==p['id']),None)
     if not item: raise ValueError('文档不存在')
-    if item['_kind'] in ('release','osstate'):raise ValueError('已发布快照与OS状态不能通过草稿删除接口修改')
+    if item['_kind'] in ('release','osstate',*installed_skills.KINDS):raise ValueError('已发布快照与OS状态不能通过草稿删除接口修改')
     item['deleted']=True; return self.send(save(item,item['_kind'],item['_revision']))
    if path=='/api/key':
     if p['provider'] not in (*PROVIDERS,'Tavily','Reddit'): raise ValueError('未知供应商')
@@ -213,4 +230,4 @@ class Handler(SimpleHTTPRequestHandler):
   except subprocess.TimeoutExpired: self.send({'error':'连接超时，请重试'},504)
   except Exception as e: self.send({'error':str(e)},400)
 if __name__=='__main__':
- parser=argparse.ArgumentParser(); parser.add_argument('--port',type=int,default=8765); args=parser.parse_args(); init(); print(f'Glasshouse running at http://127.0.0.1:{args.port}',flush=True); ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
+ parser=argparse.ArgumentParser(); parser.add_argument('--port',type=int,default=8765); args=parser.parse_args(); init(); session_runtime.start_worker(connect); print(f'Glasshouse running at http://127.0.0.1:{args.port}',flush=True); ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()

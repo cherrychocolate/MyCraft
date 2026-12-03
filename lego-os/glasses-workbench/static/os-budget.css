@@ -1,0 +1,11 @@
+.os-display .lego-budget{display:grid;gap:14px;padding:12px 22px;color:#fff;text-shadow:var(--optic-halo,0 1px 4px #2b4169);}
+.os-display .lego-budget h1{font-size:32px;margin:0;}
+.os-display .lego-budget .budget-glass{display:grid;gap:10px;padding:16px 20px;border:0;border-radius:21px;background:var(--optic-surface,rgb(230 240 255 / 24%));backdrop-filter:var(--optic-blur,blur(10px));}
+.os-display .lego-budget strong{font-size:34px;letter-spacing:-.025em;font-variant-numeric:tabular-nums;}
+.os-display .lego-budget small{font-size:18px;}
+.os-display .lego-budget button{color:#fff!important;text-shadow:inherit;background:var(--optic-surface,rgb(230 240 255 / 24%))!important;border:0!important;border-radius:14px;padding:10px 14px;min-height:42px;text-align:left;font-size:21px;}
+.os-display .lego-budget button:focus-visible,.os-display .lego-budget .device-focus{outline:2px solid #aee9ff!important;outline-offset:2px;}
+.os-display .lego-budget .budget-buttons{display:flex;flex-wrap:wrap;gap:10px;}
+.os-display .budget-board{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));}
+.os-display .budget-agent{padding:0;grid-template-columns:1fr 1fr;}
+.os-display .budget-agent .budget-glass{grid-column:1/-1;}

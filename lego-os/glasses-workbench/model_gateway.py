@@ -1,7 +1,7 @@
 """Local model profiles and observability. Runs beside the original server to preserve live keys."""
 import json,time,uuid,threading,urllib.request,urllib.parse,urllib.error,os,socket,ipaddress,copy
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
-import model_stream,qwen_realtime,agent_backend,speech_gateway,youtube_connector,service_connectors
+import budget_intent, model_stream,qwen_realtime,speech_realtime,agent_backend,speech_gateway,youtube_connector,service_connectors
 import server,connections,model_vault,voice_backend,os_backend,watchface_core,watchface_tasks,design_media,creative_assets,external_connectors,capability_audit,glasses_policy
 BASES={**server.PROVIDERS,'Kimi':'https://api.moonshot.ai/v1','Grok':'https://api.x.ai/v1'}
 ROLES={'design':'服务设计','chat':'OS 对话','reasoning':'复杂推演','vision':'视觉审查','image':'图片生成'}
@@ -308,6 +308,30 @@ class Handler(BaseHTTPRequestHandler):
    if path=='/api/models/chat':return self.send(invoke(p,'chat'))
    if path=='/api/models/voice/config':
     speech_gateway.save(server,p,profiles);return self.send(speech_gateway.config(server,public,profiles,legacy))
+   if path.startswith('/api/models/voice/live/'):
+    operation=path.rsplit('/',1)[1]
+    ident=p.get('id')
+    if operation=='chunk':return self.send(speech_realtime.asr_write(ident,p.get('audio')))
+    if operation=='finish':return self.send(speech_realtime.asr_finish(ident))
+    if operation=='close':
+     speech_realtime.close(ident);return self.send({'ok':True})
+    if operation not in ('open','speak'):raise ValueError('未知实时语音操作')
+    saved=speech_gateway.config(server,public,profiles,legacy)
+    profile_id=saved.get('speechProfileId')
+    if not profile_id:raise ValueError('实时语音需要在模型中心绑定已保存的百炼语音凭据')
+    key=credential(profile(profile_id))
+    cfg=voice_backend.config(saved)
+    if operation=='open':return self.send(speech_realtime.asr_open(cfg,key))
+    self.send_response(200);self.send_header('Content-Type','application/x-ndjson; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Connection','close');self.send_header('Access-Control-Allow-Origin',self.headers.get('Origin',workbench_url()));self.end_headers();self.close_connection=True
+    def speech_event(kind,value):
+     self.wfile.write((json.dumps({'kind':kind,**value},ensure_ascii=False)+'\n').encode());self.wfile.flush()
+    try:
+     speech_realtime.tts(cfg,key,p.get('text'),speech_event)
+     speech_event('done',{})
+    except (OSError,ValueError) as error:
+     try:speech_event('error',{'error':str(error)})
+     except OSError:pass
+    return
    if path in ('/api/models/voice/asr','/api/models/voice/tts'):return self.send(speech_gateway.invoke(server,path.rsplit('/',1)[1],p,profiles,credential,legacy,connections.request))
    if path=='/api/models/agent/memory':return self.send(agent_backend.save_memory(server,p))
    if path=='/api/models/agent/cancel':return self.send(agent_backend.cancel(server,p))
@@ -329,6 +353,9 @@ class Handler(BaseHTTPRequestHandler):
      try:emit('error',{'error':str(error),'code':getattr(error,'code','agent_failed')})
      except (BrokenPipeError,ConnectionResetError):pass
     return
+   if path=='/api/models/agent/budget-intent':
+    import sys
+    return self.send(budget_intent.interpret(sys.modules[__name__],p))
    if path=='/api/models/agent/turn':return self.send(agent_turn(p))
    if path=='/api/models/os-chat':return self.send(os_chat(p))
    if path=='/api/models/duplicate':

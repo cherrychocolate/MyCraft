@@ -1,0 +1,13 @@
+:is(.os-display,.kai-hud) .lego-a2ui {
+  display:grid; gap:10px; padding:16px; border:0; border-radius:20px;
+  background:var(--optic-surface,#8297ac55); backdrop-filter:var(--optic-blur,blur(12px)); text-align:left;
+}
+.os-display .lego-a2ui-window { margin:22px; padding:28px; }
+.os-display .lego-a2ui-window b { font:700 clamp(42px,9vw,72px)/1.15 system-ui; font-variant-numeric:tabular-nums; }
+:is(.os-display,.kai-hud) .lego-a2ui b { font-variant-numeric:tabular-nums; }
+.os-display .lego-a2ui-board { margin:12px 18px; }
+:is(.os-display,.kai-hud) .lego-a2ui-commands { display:flex; flex-wrap:wrap; gap:10px; }
+.os-display .lego-a2ui-home { min-width:134px; align-self:stretch; }
+
+.kai-hud .lego-a2ui { color:#fff; font-size:20px; line-height:1.2; text-shadow:var(--optic-halo,0 1px 3px #24354b); }
+.kai-hud .lego-a2ui button { color:#fff; font-size:18px; border:0; border-radius:10px; padding:8px 12px; background:var(--optic-control,#7489a760); }

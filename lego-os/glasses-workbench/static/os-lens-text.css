@@ -1,0 +1,16 @@
+/* The lens UI uses white type on optical glass in every scene. Workbench and
+   simulator hardware controls have their own palettes. Keep brand artwork intact. */
+body .os-frame .os-display,
+body .os-frame .os-display :is(h1,h2,h3,h4,p,small,strong,b,span,label,dt,dd,time,li,button,input,select,textarea,a),
+body .os-frame .lego-system-layer :is(h1,h2,h3,h4,p,small,strong,b,span,label,dt,dd,time,li,button,input,select,textarea,a) {
+  color: #fff !important;
+  text-shadow: var(--optic-halo, 0 1px 3px #24354b);
+}
+body .os-frame .os-display :is(input,textarea)::placeholder { color: #fff; opacity: .85; }
+body .os-frame .os-display :is(.device-toggle-grid,.device-hub-tabs) button[aria-pressed=true],
+body .os-frame .os-display .device-media-card [data-console-action=media-play],
+body .os-frame .os-display .os-quick-grid :is(.quick-white,.quick-red),
+body .os-frame .os-display #modal.device-dialog[open],
+body .os-frame .os-display #modal.device-dialog .dialoghead {
+  background: var(--optic-surface, #687a90a8) !important;
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#536f81">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="data:,">
 <title>GlassTube · HackerTube for Glasses</title>
@@ -66,7 +66,7 @@
   .tab{flex:1;height:46px;border-radius:999px;display:flex;align-items:center;justify-content:center;
     font-size:18px;color:var(--sub);transition:background var(--dur),color var(--dur),box-shadow var(--dur),transform var(--dur) var(--ease)}
   .tab.on{color:var(--txt);background:rgba(255,255,255,.08)}
-  .tab:focus{color:#0d1420;background:var(--acc);box-shadow:0 0 22px rgba(138,180,248,.45)}
+  .tab:focus{color:#fff;background:var(--acc);box-shadow:0 0 22px rgba(138,180,248,.45)}
   .titlebar{display:flex;align-items:center;gap:12px;height:56px;padding:0 6px}
   .titlebar .crumb{font-size:16px;color:var(--sub)}
   .titlebar h2{margin:0;font-size:22px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -151,7 +151,7 @@
   /* ---------- 胶囊按钮 ---------- */
   .chips{display:flex;flex-wrap:wrap;gap:10px;padding:8px var(--pad)}
   .chip{height:44px;padding:0 18px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:17px;color:var(--sub);display:flex;align-items:center;gap:8px;transition:all var(--dur)}
-  .chip:focus{background:var(--acc);color:#0d1420;box-shadow:0 0 22px rgba(138,180,248,.45)}
+  .chip:focus{background:var(--acc);color:#fff;box-shadow:0 0 22px rgba(138,180,248,.45)}
   .chip.danger:focus{background:#f28b82}
 
   /* ---------- 搜索 ---------- */
@@ -183,7 +183,7 @@
   .rb span{font-size:15px;color:var(--dim)}
   .rb.on svg{fill:var(--acc)}
   .rb:focus .ic{background:var(--acc);transform:scale(1.08);box-shadow:0 0 24px rgba(138,180,248,.5)}
-  .rb:focus svg{fill:#0d1420}
+  .rb:focus svg{fill:#fff}
   .rb:focus span{color:var(--txt)}
   .blurb{margin:14px var(--pad) 0;font-size:17px;line-height:1.5;color:var(--sub)}
   .watching .shelf .card{width:200px}
@@ -211,7 +211,7 @@
   #menu .mh .t{font-size:17px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .mi{display:flex;align-items:center;gap:14px;width:100%;height:58px;padding:0 16px;border-radius:var(--r-md);font-size:19px;color:var(--sub);transition:background var(--dur),color var(--dur)}
   .mi svg{width:24px;height:24px;fill:currentColor}
-  .mi:focus{background:var(--acc);color:#0d1420}
+  .mi:focus{background:var(--acc);color:#fff}
 
   /* ---------- Toast ---------- */
   #toast{position:absolute;left:50%;top:84px;z-index:8;transform:translate(-50%,-8px);opacity:0;pointer-events:none;
@@ -236,6 +236,35 @@ body { display:block!important; overflow:hidden; }
 .rail .rb:focus { outline:2px solid var(--acc); outline-offset:-2px; }
 .rail .rb:focus svg { fill:var(--acc); }
 @media (min-width:700px) and (max-height:650px) { .player { max-width:620px; margin-inline:auto; } #hints { height:36px; } }
+
+/* Waveguide glass: the lens stays clear; only components emit a pale tint. */
+:root {
+  --video-glass: var(--optic-surface, rgb(244 249 255 / 19%));
+  --video-glass-tray: var(--optic-tray, rgb(244 249 255 / 23%));
+  --video-glass-blur: var(--optic-blur, blur(5px) saturate(1.08));
+  --video-glass-halo: var(--optic-halo, 0 1px 2px #16243e, 0 2px 8px #16243eba);
+}
+html,body { background:transparent; }
+
+#app, #app #ui { background: transparent; }
+#app { box-shadow: none; }
+#app.pt #world { opacity: 1; }
+#hints { display: none; }
+#app :is(.tabs, .rail, .chip, .sbox input, .player, .tile, .empty, #menu, #toast) {
+  background: var(--video-glass);
+  backdrop-filter: var(--video-glass-blur);
+}
+#app :is(.hero .ov, .badge i, .row:focus, .sbox input:focus, #menu) {
+  background: var(--video-glass-tray);
+  backdrop-filter: var(--video-glass-blur);
+}
+#app :is(.rb .ic, .rb:focus .ic, #scrim) { background: transparent; box-shadow: none; }
+#app :is(.rb:focus, .chip:focus, .mi:focus, .tab:focus) { outline: 2px solid var(--acc); outline-offset: -2px; }
+#app :is(.tab:focus, .chip:focus) { background: var(--video-glass-tray); }
+#app .rb:focus svg { fill: var(--acc); }
+#app :is(.tabs, .rail, .row, .card, .titlebar, .ov, .winfo, #pmsg) { text-shadow: var(--video-glass-halo); }
+#app .pfb .thumb { filter: none; }
+#app #pmsg { color:#fff; background:var(--video-glass-tray); backdrop-filter:var(--video-glass-blur); padding: 8px 12px; border-radius: 12px; }
 </style>
 </head>
 <body>
@@ -449,7 +478,7 @@ const SCREENS = {
       `<p class="blurb">${esc(v.b)}</p><div id="play-recovery" class="chips" hidden><button class="f chip" data-key="act:retry" data-act="retry">重试</button><a class="f chip" data-key="act:external" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener noreferrer">在 YouTube 播放</a></div>`+
       shelf('next','接下来播放',next);
     return {title:v.c, crumb:'正在播放', html, focus:'act:play', watch:true,
-      hints:[['●','操作'],['↕','控件 / 推荐'],['Esc','返回']], after:()=>mountPlayer(v.id)};
+      hints:[['●','操作'],['↕','控件 / 推荐'],['Esc','返回']], after:()=>mountPlayer(v.id,e)};
   },
 };
 const rb=(act,icon,label,on)=>`<button class="f rb${on?' on':''}" data-key="act:${act}" data-act="${act}" id="rb-${act}" aria-label="${label}"><span class="ic">${ic(icon)}</span><span>${label}</span></button>`;
@@ -690,10 +719,11 @@ async function officialSearch(query){
   slot.innerHTML='<div class="empty" role="status">在线搜索未完成，显示片库结果</div>'+results(query);
  }
 }
-function openWatch(id){
+function openWatch(id, {position=0,autoplay=true}={}){
+  const watch={name:'watch',vid:id,position,autoplay};
   addHist(id);
-  if(topE().name==='watch') replaceTop({name:'watch',vid:id});   // 连续播放不加深历史栈
-  else push({name:'watch',vid:id});
+  if(topE().name==='watch') replaceTop(watch);   // 连续播放不加深历史栈
+  else push(watch);
 }
 function action(a){
   const e=topE();
@@ -703,7 +733,7 @@ function action(a){
   const id=e.vid;
   if(a==='like'){ const on=toggle('liked',id); $('#rb-like').classList.toggle('on',on); toast(on?'已点赞 · 推荐会更懂你':'已取消点赞'); }
   if(a==='later'){ const on=toggle('later',id); $('#rb-later').classList.toggle('on',on); toast(on?'已加入稍后观看':'已移出稍后观看'); }
-  if(a==='retry'){cleanupWatch();mountPlayer(id);return;}
+  if(a==='retry'){e.position=player?.getCurrentTime?.()||e.position; e.autoplay=true;cleanupWatch();mountPlayer(id,e);return;}
   if(a==='sound'){if(player?.isMuted?.()){player.unMute();toast('声音已开启');}else{player?.mute?.();toast('已静音');}return;}
   if(a==='play'){ if(!player||!player.getPlayerState) return toast('播放器不可用'); (player.getPlayerState()===1)?player.pauseVideo():player.playVideo(); }
   if(a==='rew'||a==='fwd'){ if(!player||!player.getCurrentTime) return toast('播放器不可用'); player.seekTo(Math.max(0,player.getCurrentTime()+(a==='fwd'?10:-10)),true); toast(a==='fwd'?'+10 秒':'−10 秒'); }
@@ -755,37 +785,47 @@ function loadYT(){
   }).catch(err=>{ ytP=null; throw err; });
   return ytP;
 }
-function mountPlayer(vid){
+let commitProgress=null, playbackObserved=false;
+function reportProgress(force=false){
+  if(!commitProgress||!playbackObserved||!player?.getCurrentTime)return;
+  const time=player.getCurrentTime();if(Number.isFinite(time))commitProgress(time,force);
+}
+function mountPlayer(vid,e=topE()){
   const token=++watchToken;
+  playbackObserved=false;
+  commitProgress=parent===window?null:parent.LegoSessionSurfaces?.playerBinding(vid,BY[vid]?.t||vid);
   loadYT().then(()=>{
     if(token!==watchToken) return;
     player=new YT.Player('yt',{ videoId:vid, host:'https://www.youtube.com',
-      playerVars:{origin:location.origin,autoplay:1,controls:0,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,fs:0,disablekb:1},
+      playerVars:{origin:location.origin,autoplay:e.autoplay===false?0:1,start:Math.floor(e.position||0),controls:0,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,fs:0,disablekb:1},
       events:{
-        onReady:ev=>{ const f=ev.target.getIframe(); f.tabIndex=-1; f.setAttribute('aria-hidden','true'); ev.target.mute(); ev.target.playVideo(); setMsg('点击“播放”开始（若未自动播放）'); },
-        onStateChange:onState,
+        onReady:ev=>{ if(token!==watchToken)return; const f=ev.target.getIframe(); f.tabIndex=-1; f.setAttribute('aria-hidden','true'); ev.target.mute(); if(e.autoplay!==false)ev.target.playVideo(); else $('#ptime').textContent=fmt(e.position||0); setMsg(e.autoplay===false?'按确认继续播放':'点击“播放”开始（若未自动播放）'); },
+        onStateChange:ev=>{if(token===watchToken)onState(ev);},
         onError:ev=>{ console.warn('YT error',ev.data); $('#pfb')&&$('#pfb').classList.remove('hide');
           const recovery=$('#play-recovery');if(recovery)recovery.hidden=false;
           setMsg(ev.data===101||ev.data===150?'作者不允许嵌入播放该视频。':`播放器错误（${ev.data}），请稍后重试。`); },
       }});
     progTimer=setInterval(updateProg,500);
-  }).catch(()=>{ if(token===watchToken) setMsg('播放器在当前环境中被拦截（如预览沙盒）。在模拟器或眼镜上打开即可播放。'); });
+  }).catch(()=>{ if(token===watchToken){ const recovery=$('#play-recovery');if(recovery)recovery.hidden=false;setMsg('未能连接 YouTube 播放器。可重试或在 YouTube 播放。'); } });
 }
 const setMsg=m=>{ const el=$('#pmsg'); if(el) el.textContent=m; };
 function onState(ev){
   const s=ev.data, pb=$('#rb-play');
-  if(s===1){ const recovery=$('#play-recovery');if(recovery)recovery.hidden=true; $('#pfb')&&$('#pfb').classList.add('hide'); setPlayBtn(pb,true); scheduleImmersive(); }
-  if(s===2||s===0){ setPlayBtn(pb,false); exitImmersive(); }
+  if(s===1){ playbackObserved=true; const recovery=$('#play-recovery');if(recovery)recovery.hidden=true; $('#pfb')&&$('#pfb').classList.add('hide'); setPlayBtn(pb,true); scheduleImmersive(); }
+  if(s===2||s===0){ reportProgress(true); setPlayBtn(pb,false); exitImmersive(); }
   if(s===0){ const n=$('#tr-next .f'); if(n){ focusEl(n); toast('播放结束 · 选择下一个'); } }
 }
 function setPlayBtn(pb,playing){ if(!pb) return; pb.querySelector('.ic').innerHTML=ic(playing?'pause':'play'); pb.querySelector('span:last-child').textContent=playing?'暂停':'播放'; pb.setAttribute('aria-label',playing?'暂停':'播放'); }
 function updateProg(){
   if(!player||!player.getDuration) return;
   const d=player.getDuration()||0, t=player.getCurrentTime()||0;
+  if(!playbackObserved&&topE().position)return;
+  if(playbackObserved)reportProgress();
   const b=$('#pbar'), tt=$('#ptime'); if(!b) return;
   b.style.width=d?(t/d*100)+'%':'0'; tt.textContent=`${fmt(t)} / ${d?fmt(d):'--:--'}`;
 }
 function cleanupWatch(){
+  reportProgress(true);commitProgress=null;playbackObserved=false;
   watchToken++; clearInterval(progTimer); exitImmersive();
   if(player){ try{ player.destroy(); }catch{} player=null; }
 }
@@ -805,6 +845,7 @@ setInterval(tick,15000);
 if(parent!==window){
  useHist=false;
  window.LegoSourceControls={
+  flush:()=>reportProgress(true),
   key(key){
    if(key==='Escape'&&!menuOpen&&stack.length===1&&!app.classList.contains('immersive'))return false;
    if(key==='Enter'&&document.activeElement?.tagName==='INPUT'){void officialSearch(document.activeElement.value);return true;}
@@ -815,7 +856,15 @@ if(parent!==window){
   }
  };
  const initial=new URLSearchParams(location.search).get('video');
- if(initial){const item=parent.LegoGlassSource?.item(initial);if(registerRemote(item)||BY[initial])openWatch(initial);}
+ void (async()=>{
+  const saved=await parent.LegoSessionSurfaces?.restoreVideo(initial).catch(()=>null);
+  if(topE().name!=='home'||curTab!=='home')return;
+  const id=initial||saved?.videoId;
+  if(!id)return;
+  const item=parent.LegoGlassSource?.item(id)||(saved&&{id,title:saved.title});
+  if(registerRemote(item)||BY[id])openWatch(id,{position:saved?.position||0,autoplay:saved?saved.autoplay:!!initial});
+ })();
+ window.addEventListener('pagehide',()=>reportProgress(true));
  document.addEventListener('keydown',e=>{
   if(e.key==='Home'||(e.key==='Escape'&&stack.length===1&&!menuOpen&&!app.classList.contains('immersive')&&!e.defaultPrevented))parent.LegoGlassSource?.leave(e.key);
  },true);

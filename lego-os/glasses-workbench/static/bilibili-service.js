@@ -59,10 +59,12 @@ const selected=()=>state.selected;
 const scrollArea=()=>document.querySelector('.bili-browse-scroll')||document.querySelector('.bili-body');
 function remember(){if(!active())return;const key=document.activeElement?.dataset?.biliId;if(key)focusMemory.set(scope(),key);scrollMemory.set(scope(),scrollArea()?.scrollTop||0)}
 function focus(id){const el=[...document.querySelectorAll('.bili-app [data-bili-id]')].find(e=>e.dataset.biliId===id&&!e.disabled&&!e.closest('[inert]'));if(el&&!window.LegoGamepad?.focusElement?.(el)){document.querySelectorAll('.device-focus').forEach(e=>e.classList.remove('device-focus'));el.classList.add('device-focus');el.focus({preventScroll:true});el.scrollIntoView({block:'nearest'});}}
+let drawVersion=0;
 function draw(defaultID){
+  const version=++drawVersion;
   renderOS();
   requestAnimationFrame(()=>{
-    if(!active())return;
+    if(!active()||version!==drawVersion)return;
     const available = [...document.querySelectorAll('.bili-app [data-bili-id]')]
       .filter(element => !element.disabled && !element.closest('[inert]') && element.getClientRects().length);
     const target = available.find(element => element.dataset.biliId === (defaultID || focusMemory.get(scope()))) ||
@@ -102,12 +104,12 @@ async function loadSearch() {
   }
 }
 const isFeed = () => ['home','featured'].includes(state.route);
-async function refreshFeed() {
-  if (feed.busy) return;
+async function refreshFeed(initialFocus) {
+  if (feed.busy) { if(initialFocus)draw(initialFocus); return; }
   remember();
   feed.busy = true;
   feed.error = '';
-  draw();
+  draw(initialFocus);
   try {
     const data = await request('home');
     feed.items = [...new Map(data.items.map(video => [video.id, video])).values()];
@@ -231,7 +233,7 @@ function shortNavigation(show) {
     shortToast('');
     focus('shorts');
     shortsNavTimer=setTimeout(()=>{
-      if(shortRoute()) {
+      if(shortRoute()&&!document.activeElement?.closest('.bili-shorts-nav')) {
         shortNavigation(false);
         shortToast('按 Esc 唤醒导航栏');
       }
@@ -1153,11 +1155,11 @@ function render(){
   if(shortRoute())return `<section class="bili-app bili-browsing bili-shorts" data-route="shorts"><div class="bili-body">${shortsView()}</div></section>`;
   const section=currentSection();
   const screen=({home,featured,search,detail:details,player,cache:cacheView,connect,shelf:shelfView,topics:topicsView,topic:topicView,import:importView,cloud:cloudView,webImport})[state.route]();
-  const refresh=isFeed()?button('refresh-feed',feed.busy?'正在刷新…':'刷新热门',feed.busy?'aria-disabled="true"':''):'';
-  const content=section?`${sectionBar(section)}<div class="bili-browse-scroll">${refresh}${screen}</div>`:screen;
-  const hints='<footer class="bili-browse-hints"><span><kbd>↑ ↓ ← →</kbd> 移焦</span><span><kbd>A / Enter</kbd> 确认</span><span><kbd>B / Esc</kbd> 返回</span></footer>';
+  const content=section?`${sectionBar(section)}<div class="bili-browse-scroll">${screen}</div>
+    <footer class="bili-browse-hints"><span><kbd>↑↓←→</kbd> 移焦</span><span><kbd>●</kbd> 选择</span><span class="bili-more-hint"><kbd>长按</kbd> 更多</span><span><kbd>Esc</kbd> 返回</span>
+    ${isFeed()?button('refresh-feed',feed.busy?'正在刷新…':'刷新热门',feed.busy?'aria-disabled="true"':''):''}</footer>`:screen;
   const mode=section?'bili-browsing':state.route==='topic'?'bili-topic-detail bili-browsing':state.route==='player'?'bili-watching'+(immersive?' bili-immersive':''):'';
-  return `<section class="bili-app ${mode}" data-route="${H(state.route)}"><div class="bili-body" ${state.panel?'inert':''}>${content}</div>${hints}${panel()}</section>`;
+  return `<section class="bili-app ${mode}" data-route="${H(state.route)}"><div class="bili-body" ${state.panel?'inert':''}>${content}</div>${panel()}</section>`;
 }
 
 // Cache storage uses IndexedDB blobs; no credentials or B站 media are stored.
@@ -1302,23 +1304,23 @@ const click=osClick;osClick=async function(e){const b=e.target.closest('[data-bi
  if(id==='short-reload')return moveShort(1);
  const reaction=shortActions.find(action=>action[0]===id);
  if(reaction)return shortAction(reaction,b);
- if(id==='back')return back();if(id==='search'){if(state.route==='search'){focus('query');return}go('search',false);Object.assign(state,searchSession);searchResult=lastSearchResult;searchFilter=lastSearchFilter;draw('query');return}if(id==='connect'){
+ if(id==='back')return back();if(id==='search'){if(state.route==='search')return;go('search',false,'search');Object.assign(state,searchSession);searchResult=lastSearchResult;searchFilter=lastSearchFilter;draw('search');return}if(id==='connect'){
   if(state.route==='connect')return;
-  go('connect');
+  go('connect',false,'connect');draw('connect');
   const gen=generation;
   try { account=(await request('account/status')).state; } catch { account='disconnected'; }
-  if(active()&&gen===generation) draw();
+  if(active()&&gen===generation){remember();draw();}
   return;
  }
- if(id==='featured'){if(state.route!=='featured')go('featured');return;}
+ if(id==='featured'){if(state.route!=='featured'){go('featured',false,'featured');draw('featured');}return;}
  if(id==='refresh-feed')return refreshFeed();
  if(id.startsWith('hot:')||id.startsWith('category:')){const item=cardVideo(id);if(item)return detail(item.id,true,item);return;}
  if(id.startsWith('related:'))return openRecommendation(id.slice(8));
- if(id==='recent'||id==='my-recent'){if(state.route!=='home'){go('home');return refreshFeed();}return;}
+ if(id==='recent'||id==='my-recent'){if(state.route!=='home'){go('home',false,id);return refreshFeed('recent');}return;}
  if(id==='library-tools')return showPanel('library-tools');
  if(id.startsWith('library:')){const item=cardVideo(id);if(item)return detail(item.id,true,item);return;}
  if(id==='later')return shelf('稍后看',discovery.later().map(catalog));
- if(id==='topics'){if(state.route!=='topics')go('topics');return;}
+ if(id==='topics'){if(state.route!=='topics'){go('topics',false,'topics');draw('topics');}return;}
  if(id.startsWith('topic:'))return openTopic(id.slice(6));
  if(id.startsWith('topic-video:')||id.startsWith('search-video:')){const item=cardVideo(id);if(item)return detail(item.id,true,item);return;}
  if(id.startsWith('search-filter:')||id.startsWith('search-creator:')){
