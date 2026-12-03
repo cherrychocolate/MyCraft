@@ -1153,11 +1153,11 @@ function render(){
   if(shortRoute())return `<section class="bili-app bili-browsing bili-shorts" data-route="shorts"><div class="bili-body">${shortsView()}</div></section>`;
   const section=currentSection();
   const screen=({home,featured,search,detail:details,player,cache:cacheView,connect,shelf:shelfView,topics:topicsView,topic:topicView,import:importView,cloud:cloudView,webImport})[state.route]();
-  const content=section?`${sectionBar(section)}<div class="bili-browse-scroll">${screen}</div>
-    <footer class="bili-browse-hints"><span><kbd>↑↓←→</kbd> 移焦</span><span><kbd>●</kbd> 选择</span><span class="bili-more-hint"><kbd>长按</kbd> 更多</span><span><kbd>Esc</kbd> 返回</span>
-    ${isFeed()?button('refresh-feed',feed.busy?'正在刷新…':'刷新热门',feed.busy?'aria-disabled="true"':''):''}</footer>`:screen;
+  const refresh=isFeed()?button('refresh-feed',feed.busy?'正在刷新…':'刷新热门',feed.busy?'aria-disabled="true"':''):'';
+  const content=section?`${sectionBar(section)}<div class="bili-browse-scroll">${refresh}${screen}</div>`:screen;
+  const hints='<footer class="bili-browse-hints"><span><kbd>↑ ↓ ← →</kbd> 移焦</span><span><kbd>A / Enter</kbd> 确认</span><span><kbd>B / Esc</kbd> 返回</span></footer>';
   const mode=section?'bili-browsing':state.route==='topic'?'bili-topic-detail bili-browsing':state.route==='player'?'bili-watching'+(immersive?' bili-immersive':''):'';
-  return `<section class="bili-app ${mode}" data-route="${H(state.route)}"><div class="bili-body" ${state.panel?'inert':''}>${content}</div>${panel()}</section>`;
+  return `<section class="bili-app ${mode}" data-route="${H(state.route)}"><div class="bili-body" ${state.panel?'inert':''}>${content}</div>${hints}${panel()}</section>`;
 }
 
 // Cache storage uses IndexedDB blobs; no credentials or B站 media are stored.

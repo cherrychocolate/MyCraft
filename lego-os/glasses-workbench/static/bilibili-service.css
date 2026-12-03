@@ -289,3 +289,27 @@
 .os-display :is(.bili-app,.bili-watching,.bili-browsing,.bili-section-bar,.bili-immersive) { background-color:transparent; }
 .os-display .bili-transport { border-radius:18px;background:var(--optic-surface);backdrop-filter:var(--optic-blur); }
 body .os-display .bili-transport button:not(.device-focus):not(:focus-visible) { background:transparent!important;border-color:transparent!important; }
+
+.os-display:has(.bili-app:not(.bili-shorts)) { overflow:hidden; }
+.os-display:has(.bili-app:not(.bili-shorts)) .os-page-surface {
+  position:absolute;
+  inset:0;
+  padding:0;
+}
+.os-display .bili-app:not(.bili-shorts) {
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto;
+  height:100%;
+}
+.os-display .bili-app:not(.bili-shorts) .bili-body { height:auto; min-height:0; }
+.os-display .bili-browse-hints {
+  justify-content:center;
+  flex-wrap:wrap;
+  min-height:40px;
+  gap:6px 16px;
+  border:0;
+  color:inherit;
+  background:var(--optic-surface,rgba(255,255,255,.16));
+}
+.os-display .bili-browse-hints kbd { border:0; background:rgba(255,255,255,.18); }
+.os-display .bili-immersive .bili-browse-hints { display:none; }
