@@ -13,12 +13,31 @@
  function orb(style=voiceStyle){if(style==='kai')return `<span class="kai-motion-stage" aria-hidden="true">${LegoKaiMotion.markup}</span>`;return `<span class="lego-voice-avatar avatar-${style}">${style==='pet'?pet():'<i class="orb-core"></i><i class="orb-orbit"></i><i class="orb-highlight"></i>'}<span class="voice-signal"><i></i><i></i><i></i></span></span>`}
  let kaiWakeUntil=0,kaiDismissUntil=0;
  let clockSecond=-1;
- function mini(id){const i=osInstance(id);if(!i)return '';let body='';if(i.s.status==='ready'){
-  if(i.doc.template==='weather'){const w=i.s.weather,c=w?.current;body=c?`<span class="mini-weather-icon">${G.weather(c.weather_code,!!c.is_day,52)}</span><strong>${esc(c.temperature_2m)}°</strong><span><b>${esc(w.location?.name||i.doc.runtimeConfig?.locationName||'天气')}</b><small>${esc(c.time?.slice(11,16)||'')} · ${esc(i.s.weatherSource?.includes('模拟')?'模拟数据':'天气预报')}</small></span>`:'<b>天气数据暂不可用</b>'}
+ function mini(id){const i=osInstance(id);if(!i)return '';const widget=ServiceSurfaces.widgets(i.s.widgets).find(w=>w.id===osData.settings.homePinWidgetId);
+ let body='';if(i.s.status==='ready'){
+  if(widget?.kind==='tasks'){
+   const tasks=i.doc.timetable?.tasks?.filter(t=>!t.done)||[];
+   body=`${G.icon('check',42)}<span><b>${tasks.length?'待办 · '+tasks.length+' 项':'暂无待办'}</b><small>${esc(tasks[0]?.title||'')}</small></span>`;
+  }
+  else if(i.doc.template==='weather'&&['forecast','hourly'].includes(widget?.kind)){
+   const w=i.s.weather, daily=w?.daily, c=w?.current;
+   const offset=(w?.hourly?.time||[]).findIndex(t=>t>(c?.time||''));
+   const values=offset<0?[]:(w.hourly.temperature_2m||[]).slice(offset,offset+3);
+   body=widget.kind==='forecast'?
+    `${G.icon('sun',42)}<span><b>未来天气</b><small>${esc(daily?.temperature_2m_min?.[1]??'—')}° ～ ${esc(daily?.temperature_2m_max?.[1]??'—')}° · 明天</small></span>`:
+    `${G.icon('clock',42)}<span><b>小时预报</b><small>${values.length?esc(values.map(v=>v+'°').join(' · ')):'暂无预报'}</small></span>`;
+  }
+  else if(i.doc.template==='calendar'&&widget?.size==='large'){
+   const rows=ServiceSurfaces.rows(i.doc,i.s).filter(r=>r.status!=='cancelled');
+   const next=ttE.upcoming(rows,i.s.clock);
+   body=`${G.icon('calendar',42)}<span><b>今日日程 · ${rows.length} 项</b><small>${esc(next?next.start+' '+next.title:'今天没有后续日程')}</small></span>`;
+  }
+
+  else if(i.doc.template==='weather'){const w=i.s.weather,c=w?.current;body=c?`<span class="mini-weather-icon">${G.weather(c.weather_code,!!c.is_day,52)}</span><strong>${esc(c.temperature_2m)}°</strong><span><b>${esc(w.location?.name||i.doc.runtimeConfig?.locationName||'天气')}</b><small>${esc(c.time?.slice(11,16)||'')} · ${esc(i.s.weatherSource?.includes('模拟')?'模拟数据':'天气预报')}</small></span>`:'<b>天气数据暂不可用</b>'}
   else if(i.doc.template==='calendar'){const rows=ServiceSurfaces.rows(i.doc,i.s).filter(r=>r.status!=='cancelled'),next=ttE.upcoming(rows,i.s.clock);const tasks=i.doc.timetable?.tasks?.filter(t=>!t.done)||[];body=`${G.icon('calendar',42)}<span><b>${esc(next?.title||tasks[0]?.title||'当前没有后续安排')}</b><small>${esc(next?next.start+' · '+(next.location||''):(tasks.length?tasks.length+' 项待办':''))}</small></span>`}
   else{const feed=Object.values(i.s.results||{}).map(r=>r.value?.data||r.value).find(v=>['reddit','content-feed'].includes(v?.type));body=`${G.icon('news',40)}<span><b>${esc(feed?.items?.[0]?.title||i.doc.name)}</b></span>`}
  }else body=`${G.icon(i.doc.template==='weather'?'sun':i.doc.template==='calendar'?'calendar':'news',42)}<span><b>${esc(i.doc.name)}</b><small>${esc(i.s.status==='failed'?'数据暂不可用':i.s.status==='running'?'正在更新…':'尚未读取数据')}</small></span>`;
- return `<button class="lego-mini-widget" data-launch="${esc(id)}" aria-label="${esc(i.doc.name)}" data-home-pin="${esc(id)}">${body}</button>`}
+ return `<button class="lego-mini-widget" data-launch="${esc(id)}" aria-label="${esc(i.doc.name)}" data-home-pin="${esc(id)}" ${widget?`data-home-widget="${esc(widget.id)}"`:''}>${body}</button>`}
  function home(){
   const id=pinId(),layout=osData.settings.homeLayout||'lower';
   const widget=id?mini(id):'';
@@ -161,7 +180,7 @@
   arrival=null;
   scrollVoice();bindGestures();updateFeedback();window.LegoGamepad?.refreshFocus(false);hydrate();
  };
- window.LegoHomeUI={showVoice,closeVoice,scrollVoice,resetTurn(){voiceScroll=0;const content=$('.kai-content');if(content)content.scrollTop=0;},avatar:()=>orb('kai'),confirmVoice(){
+ window.LegoHomeUI={homeWidgetPicker,applyHomeWidget,showVoice,closeVoice,scrollVoice,resetTurn(){voiceScroll=0;const content=$('.kai-content');if(content)content.scrollTop=0;},avatar:()=>orb('kai'),confirmVoice(){
   if(!voiceOpen)return false;
   void osToggleRecord();
   return true;
@@ -240,5 +259,32 @@
   }
  }
  setInterval(updateFeedback,120);
- function homeSettings(){const choices=installed().filter(x=>x.widget&&x.mode!=='prototype'),id=pinId();modal('Lego OS · 主页设置',`<p>系统默认主页只保留一个固定服务摘要。其他服务通过四向空间抵达。自定义表盘保留已发布设计；此处不覆盖其图层。</p><label>固定看板<select id="lego-pin"><option value="">不固定服务</option>${choices.map(x=>`<option value="${esc(x.id)}" ${x.id===id?'selected':''}>${esc(x.release.name)}</option>`).join('')}</select></label><label>显示区域<select id="lego-layout"><option value="lower">下半屏 · 更多现实留白</option><option value="split" ${osData.settings.homeLayout==='split'?'selected':''}>上下结构</option></select></label><label>语音入口<select id="lego-avatar">${[['kai','Kai'],['orb','呼吸球'],['pet','宠物助手'],['halo','光环']].map(([v,n])=>`<option value="${v}" ${voiceStyle===v?'selected':''}>${n}</option>`).join('')}</select></label><p>录音、播报或高优先级事项仅在真实状态发生时显示。移动情境和熄屏仍由设备侧控制。</p>`,`<button id="lego-home-save" class="primary">保存设置</button>`);$('#lego-home-save').onclick=async()=>{osData.settings.homePinServiceId=$('#lego-pin').value||null;osData.settings.homeLayout=$('#lego-layout').value;osData.settings.homeVoiceAvatar=$('#lego-avatar').value;try{await persistOS();closeModal();renderOS()}catch(e){toast(e.message)}}}
+ function homeWidgetPicker(){
+  const config=osData.settings, selected=pinId(),automatic=!Object.hasOwn(config,'homePinServiceId');
+  const text=(app,w)=>({tasks:'待办',forecast:'未来天气',hourly:'小时预报'})[w.kind]||
+   (app.template==='calendar'?(w.size==='large'?'今日日程':'下一项日程'):app.template==='weather'?'当前天气':app.release.name);
+  const option=(name,service,widget,on)=>`<option data-home-service="${esc(service)}" data-home-widget="${esc(widget)}" ${on?'selected':''}>${esc(name)}</option>`;
+  const groups=installed().filter(app=>app.widget&&app.mode!=='prototype').map(app=>{
+   const widgets=ServiceSurfaces.widgets(osInstance(app.id)?.s.widgets);
+   if(!widgets.length)return '';
+   const defaultCard=widgets.find(w=>app.template==='calendar'?w.kind==='schedule'&&w.size!=='large':!['forecast','hourly'].includes(w.kind));
+   const active=widgets.find(w=>w.id===config.homePinWidgetId)||defaultCard||widgets[0];
+   return `<optgroup label="${esc(app.release.name)}">${widgets.map(w=>option(text(app,w),app.id,w.id,!automatic&&selected===app.id&&active.id===w.id)).join('')}</optgroup>`;
+  }).join('');
+  return `<label>首页固定看板<select data-home-widget-choice data-focus-id="board:home-widget">
+    ${option('自动选择','','',automatic)}${option('不固定','','',!automatic&&!selected)}${groups}
+  </select></label>`;
+ }
+ function applyHomeWidget(select){
+  const settings=osData.settings, option=select.selectedOptions[0];
+  if(select.selectedIndex===0){
+   delete settings.homePinServiceId;
+   delete settings.homePinWidgetId;
+   return;
+  }
+  settings.homePinServiceId=option.dataset.homeService||null;
+  if(option.dataset.homeWidget)settings.homePinWidgetId=option.dataset.homeWidget;
+  else delete settings.homePinWidgetId;
+ }
+ function homeSettings(){modal('Lego OS · 主页设置',`<p>系统默认主页只保留一个固定服务摘要。其他服务通过四向空间抵达。自定义表盘保留已发布设计；此处不覆盖其图层。</p>${homeWidgetPicker()}<label>显示区域<select id="lego-layout"><option value="lower">下半屏 · 更多现实留白</option><option value="split" ${osData.settings.homeLayout==='split'?'selected':''}>上下结构</option></select></label><label>语音入口<select id="lego-avatar">${[['kai','Kai'],['orb','呼吸球'],['pet','宠物助手'],['halo','光环']].map(([v,n])=>`<option value="${v}" ${voiceStyle===v?'selected':''}>${n}</option>`).join('')}</select></label><p>录音、播报或高优先级事项仅在真实状态发生时显示。移动情境和熄屏仍由设备侧控制。</p>`,`<button id="lego-home-save" class="primary">保存设置</button>`);$('#lego-home-save').onclick=async()=>{applyHomeWidget(document.querySelector('[data-home-widget-choice]'));osData.settings.homeLayout=$('#lego-layout').value;osData.settings.homeVoiceAvatar=$('#lego-avatar').value;try{await persistOS();closeModal();renderOS()}catch(e){toast(e.message)}}}
 })();
