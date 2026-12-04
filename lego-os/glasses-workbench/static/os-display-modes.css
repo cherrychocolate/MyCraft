@@ -92,7 +92,7 @@ body[data-os-scene] .os-display > :is(.lego-home,.face-scene) {
   background:transparent!important;
 }
 .os-frame :is(
-  .sv-widget,.lego-dashboard-pending,.os-app-selection,
+  .sv-widget,.lego-dashboard-pending,
   .sv-course,.sv-task,.sv-hero,.sv-post,.sv-post-excerpt,.stream-detail,.stream-comments,
   .video-card,.video-tile,.control-adjuster,.control-media,.weather-current,
   .weather-forecast-list li,.weather-facts div,.sv-answer,.service-refresh-progress,
@@ -230,76 +230,177 @@ body[data-os-scene] .os-display .lego-edge i { background:#eee; }
   color:#fff;
 }
 .os-app-cluster {
-  --launcher-first-row: 0;
-  --launcher-row-height: 164px;
-  --launcher-gutter: 44px;
-  --app-diameter: 103.7px;
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  overflow: clip;
-  touch-action: none;
+  position:absolute;
+  inset:0;
+  touch-action:none;
 }
-body[data-os-orientation=landscape] .os-app-cluster {
-  --app-diameter: 85px;
-  --launcher-row-height: 142px;
-  --launcher-gutter: 68px;
+.os-app-viewport {
+  position:absolute;
+  inset:52px 64px 52px 32px;
+  display:flex;
+  flex-direction:column;
+  overflow:auto;
+  scrollbar-width:none;
 }
-.os-app-window {
-  inline-size: calc(100% - 2 * var(--launcher-gutter));
-  block-size: calc(var(--launcher-visible-rows) * var(--launcher-row-height));
-  overflow: clip;
-}
-.os-app-track {
-  transform: translateY(calc(-1 * var(--launcher-first-row) * var(--launcher-row-height)));
-  transition: transform 220ms ease-out;
+.os-app-matrix {
+  display:grid;
+  gap:var(--app-row-gap);
+  margin-block:auto;
+  padding:10px;
 }
 .os-app-row {
-  display: grid;
-  grid-template-columns: repeat(var(--launcher-columns), minmax(0, 1fr));
-  align-items: center;
-  justify-items: center;
-  block-size: var(--launcher-row-height);
+  display:flex;
+  align-items:start;
+  justify-content:flex-start;
+  gap:var(--app-column-gap);
+  min-height:var(--app-tile-height);
 }
 .os-display .os-app-orb {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 7px;
-  width: min(100%, 145px);
-  padding: 0;
-  background: transparent !important;
+  display:grid;
+  justify-items:start;
+  align-content:start;
+  gap:4px;
+  flex:none;
+  width:var(--app-diameter);
+  height:var(--app-tile-height);
+  min-width:0;
+  min-height:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
 }
+.os-app-disc {
+  --app-fill:rgb(246 242 232 / 84%);
+  display:grid;
+  place-items:center;
+  width:var(--app-diameter);
+  height:var(--app-diameter);
+  border-radius:50%;
+  background:var(--app-fill);
+  backdrop-filter:blur(7px);
+  transition:transform 140ms ease,box-shadow 140ms ease;
+}
+.os-display .orb-youtube { --app-fill:#ff0033; }
+.os-display .orb-reddit { --app-fill:#ff4500; }
+.os-display .orb-bilibili { --app-fill:#ee6499; }
 .os-app-orb-icon {
-  display: grid;
-  place-items: center;
-  width: var(--app-diameter);
-  height: var(--app-diameter);
-  background: linear-gradient(145deg, rgb(255 255 255 / 78%), rgb(255 255 255 / 54%));
-  border-radius: 50%;
+  display:grid;
+  place-items:center;
+  width:100%;
+  height:100%;
+  border-radius:50%;
+  overflow:hidden;
 }
-body[data-os-scene] .os-app-orb-icon { backdrop-filter: var(--optic-blur); }
-.os-app-orb-icon img { width: 56%; height: 56%; object-fit: contain; }
-.os-app-label {
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 3px 9px;
-  border-radius: 12px;
-  font: 550 22px/1.25 system-ui, sans-serif;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.os-app-orb-icon img { width:74%; height:74%; object-fit:contain; }
+.orb-youtube .os-app-orb-icon img { width:100%; height:100%; transform:scale(1.58); }
+.orb-reddit .os-app-orb-icon img,.orb-bilibili .os-app-orb-icon img { width:100%; height:100%; }
+.os-app-name {
+  display:block;
+  max-width:calc(var(--app-diameter) + 24px);
+  color:#fff;
+  font-size:20px;
+  line-height:24px;
+  font-weight:550;
+  text-shadow:0 1px 5px #263352;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
 }
-.os-display .os-app-orb:is(:hover,:focus-visible,.device-focus) .os-app-orb-icon {
-  background: linear-gradient(145deg, rgb(255 255 255 / 93%), rgb(255 255 255 / 73%));
+.os-app-recent-empty {margin:auto 0;color:#fff;font-size:20px;text-shadow:var(--optic-halo);}
+.os-display .os-app-orb:is(:hover,:focus-visible,.device-focus) {
+  background:transparent;
+  outline:0!important;
+  box-shadow:none!important;
 }
-.os-display .os-app-orb:is(:focus-visible,.device-focus) .os-app-label {
-  background: var(--optic-focus);
-  backdrop-filter: var(--optic-blur);
+.os-app-orb:hover > .os-app-disc {transform:scale(1.04);}
+.os-app-orb:is(:focus-visible,.device-focus) > .os-app-disc {
+  box-shadow:0 0 0 3px #f8d7a5,0 0 16px #f7c89080;
+  transform:scale(1.06);
 }
-@media (prefers-reduced-motion: reduce) {
-  .os-app-track { transition: none; }
+.os-folder-preview {
+  --app-fill:rgb(162 191 233 / 38%);
+  grid-template-columns:repeat(2,1fr);
+  grid-template-rows:repeat(2,1fr);
+  padding:10px;
+  gap:5px;
+  box-sizing:border-box;
+  border-radius:24px;
+  backdrop-filter:blur(14px) saturate(1.2);
+  box-shadow:inset 0 6px 13px -9px #effaff;
+}
+.os-folder-preview .os-app-disc {width:100%;height:100%;min-height:0;backdrop-filter:none;}
+.os-launcher-groups {position:absolute;top:12px;}
+.os-display .os-launcher-groups {right:24px;min-height:32px;padding:3px 14px;border:0;border-radius:999px;font-size:18px;}
+.os-frame .os-display .os-app-pages {
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  right:14px;
+  margin:0!important;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:5px;
+  padding:8px 4px;
+  max-height:72%;
+  overflow:auto;
+  scrollbar-width:none;
+  border-radius:999px;
+  background:rgb(151 186 224 / 28%);
+  backdrop-filter:blur(14px) saturate(1.15);
+  box-shadow:inset 0 6px 15px -10px #fff;
+}
+.os-display .os-app-pages button {
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:24px;
+  height:24px;
+  min-height:0;
+  padding:0;
+  background:transparent!important;
+  border:0;
+  border-radius:50%;
+}
+.os-app-pages button::after {content:'';width:8px;height:8px;border-radius:50%;background:#fff7;}
+.os-app-pages button[aria-current=page]::after {width:11px;height:11px;background:#fff;}
+
+body .os-frame .os-display #modal.device-dialog:has(.os-app-folder-panel)[open] {
+  inset:94px auto auto 32px;
+  transform:none;
+  width:min(62%,465px);
+  height:auto;
+  max-height:calc(100% - 130px);
+  padding:20px;
+  background:rgb(84 111 161 / 68%)!important;
+  backdrop-filter:blur(19px) saturate(1.22);
+  border-radius:28px;
+  box-shadow:inset 0 10px 18px -16px #fff,0 10px 30px #26345238;
+}
+body .os-frame .os-display #modal.device-dialog:has(.os-app-folder-panel) .dialoghead {
+  background:transparent!important;
+  text-align:left;
+  justify-content:space-between;
+  margin:0 0 16px;
+  padding:0;
+}
+.os-app-folder-panel {
+  --app-diameter:62px;
+  --app-tile-height:90px;
+  --app-column-gap:20px;
+  display:grid;
+  gap:14px;
+}
+.os-app-folder-panel .os-app-name {font-size:18px;}
+body[data-os-orientation=portrait] .os-frame .os-display #modal.device-dialog:has(.os-app-folder-panel)[open] {width:min(80%,420px);}
+.os-group-list,.os-group-members,.os-group-actions {display:flex;flex-wrap:wrap;gap:10px;}
+.os-group-members button[aria-pressed=true] {background:rgb(167 139 250 / 50%)!important;}
+.os-group-members button[aria-pressed=true]::after {content:' ✓';}
+.os-group-status:empty {display:none;}
+.os-group-actions {margin-top:12px;}
+@media (prefers-reduced-motion:reduce) {
+  .os-app-disc {transition:none;}
 }
 
 .handoff-page { display:grid; gap:14px; padding:8px 0 24px; }
@@ -316,4 +417,3 @@ body[data-os-scene] .os-app-orb-icon { backdrop-filter: var(--optic-blur); }
 .handoff-preview a { display:inline-block; color:#4833aa; text-decoration:underline; }
 
 body .os-display .os-app-orb-icon { background:transparent!important; backdrop-filter:none!important; }
-.os-display .orb-bilibili .os-app-orb-icon img { width:88%;height:88%; }

@@ -9,8 +9,6 @@ body :is(.os-top,.os-side,.os-controller-dock,.kai-dock-controls input,.kai-dock
 .kai-hud :is(.agent-service-body,.agent-video-list) {max-height:none;overflow:visible;}
 .kai-hud .agent-tools:empty {display:none;}
 /* App marks are independent of their translucent tile. */
-.os-display .os-app-orb-icon img {width:56%!important;height:56%!important;object-fit:contain;}
-.os-display .os-app-orb-icon > svg,.os-display .os-app-orb-icon > .os-geo-icon {width:56%;height:56%;}
 
 .os-display *, .lego-system-layer * {border-width:0!important;}
 :is(.os-display,.lego-system-layer) *:not(.kai-glass,.kai-hud :is(.kai-bubble,.agent-service,.agent-handoff,.agent-video-list)) {box-shadow:none!important;}
