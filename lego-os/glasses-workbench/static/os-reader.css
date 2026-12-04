@@ -1,0 +1,62 @@
+.os-display :is(.reader-shelf,.reader-chapter), #modal .reader-index {
+  font-size:20px;
+  line-height:1.65;
+  color:#fff;
+}
+.os-display .reader-shelf h1,.os-display .reader-caption h1 {
+  font-size:30px;
+  line-height:1.2;
+  margin:0;
+}
+.reader-shelf { display:grid; gap:18px; padding:12px 0; }
+.reader-books { display:grid; gap:12px; }
+.os-display .reader-book {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  align-items:center;
+  gap:16px;
+  padding:12px;
+  text-align:left;
+  font-size:20px;
+}
+.os-display :is(.reader-book,.reader-text,.reader-message,.reader-controls) {
+  background:rgb(78 66 133 / 23%);
+  backdrop-filter:var(--optic-blur);
+  border:0;
+  border-radius:16px;
+}
+.reader-cover { display:grid; place-items:center; width:52px; height:62px; border-radius:9px; font-size:26px; font-weight:750; color:white; }
+.reader-cover.amber { background:#a55825; }
+.reader-cover.rose { background:#9a416b; }
+.reader-cover.jade { background:#257769; }
+.reader-book small { display:block; font-size:20px; font-weight:400; }
+.reader-chapter {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  gap:12px;
+  height:calc(var(--os-screen-height,800px) - 56px);
+}
+.reader-caption { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.reader-text,.reader-message { padding:20px; }
+.reader-text { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.reader-text p { margin:0 0 1em; }
+.reader-text :is(h2,h3,h4) { font-size:24px; line-height:1.4; }
+.reader-text :is(img,figure) { display:block; max-width:100%; height:auto; margin:12px auto; }
+.reader-text pre { white-space:pre-wrap; font:inherit; }
+.reader-text.device-focus { outline-offset:0!important; }
+.reader-controls,.reader-index-range { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.reader-controls { padding:8px; }
+.os-display .reader-controls :is(button,a),.os-display .reader-message button,#modal .reader-index button { font-size:20px; padding:6px 12px; }
+.reader-index { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.reader-index-range { grid-column:1 / -1; }
+.reader-index [aria-current=page] { font-weight:750; }
+
+.os-display :is(.reader-book,.reader-controls button,.reader-message button),
+body .os-frame .os-display #modal:has(.reader-index) button {
+  background:rgb(106 85 173 / 34%)!important;
+  color:#fff;
+}
+body .os-frame .os-display #modal:has(.reader-index)[open],
+body .os-frame .os-display #modal:has(.reader-index) .dialoghead {
+  background:rgb(67 51 112 / 88%)!important;
+}

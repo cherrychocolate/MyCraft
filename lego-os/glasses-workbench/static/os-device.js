@@ -32,7 +32,8 @@
 
   if(item?.el.hasAttribute('data-focus-scroll')){
    const kai=item.el.matches('.kai-content');
-   const viewport=kai?item.el:item.el.closest('.os-display');
+   const reader=item.el.matches('.reader-text');
+   const viewport=kai||reader?item.el:item.el.closest('.os-display');
    if(kai&&(direction==='down'||direction==='right')){
     const firstVideo=replyVideos(list,viewport)[0];
     const box=viewport.getBoundingClientRect();
@@ -42,6 +43,17 @@
     }
    }
    if(direction==='up'||direction==='down')viewport?.scrollBy({top:(direction==='up'?-1:1)*viewport.clientHeight*.55});
+   if(!reader||direction==='up'||direction==='down')return;
+  }
+  if(item?.el.matches('.reader-text')){
+   const controls=list.filter(candidate=>candidate.el.closest('.reader-controls'));
+   const target=direction==='left'?controls[0]:controls.at(-1);
+   if(target)select(target.id,true,false);
+   return;
+  }
+  if(item?.el.closest('.reader-controls')&&direction==='up'){
+   const region=list.find(candidate=>candidate.el.matches('.reader-text'));
+   if(region)select(region.id,true,false);
    return;
   }
   if(item?.el.matches('.os-app-orb')){
