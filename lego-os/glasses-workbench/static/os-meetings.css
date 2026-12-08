@@ -1,0 +1,40 @@
+.meeting-app { padding: 24px; display: grid; gap: 14px; color: #fff; }
+.meeting-app header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.meeting-app header button { white-space: nowrap; flex-shrink: 0; }
+.meeting-app h1, .meeting-app h2, .meeting-app h3, .meeting-app p { margin: 0; }
+.meeting-app h1 { font-size: clamp(24px, 4vw, 36px); text-shadow: 0 1px 6px #303835; }
+.meeting-app h2 { font-size: 22px; }
+.meeting-app h3 { font-size: 17px; margin-top: 8px; }
+.meeting-app button, .meeting-install button, .meeting-widget, .meeting-active {
+  border: 0; border-radius: 14px; padding: 10px 15px; color: #172923; background: rgba(255,255,255,.79);
+  font: inherit; min-height: 40px;
+}
+.meeting-app .meeting-card, .meeting-transcript {
+  background: rgba(250,252,250,.7); backdrop-filter: blur(14px); border: 0;
+  color: #24312e; border-radius: 19px; padding: 14px 16px; display: grid; gap: 8px;
+}
+.meeting-app label { display: grid; gap: 6px; }
+.meeting-app .meeting-checkbox { display: flex; align-items: center; }
+.meeting-app input:not([type="checkbox"]) {
+  width: 100%; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 0;
+  color: #24312e; background: rgba(255,255,255,.85); font: inherit;
+}
+.meeting-app .meeting-search, .meeting-app .meeting-actions { display: flex; gap: 8px; align-items: center; }
+.meeting-app .meeting-actions { flex-wrap: wrap; }
+.meeting-app small { color: #3e534c; font-size: 14px; }
+.meeting-app .meeting-muted { color: rgba(255,255,255,.85); font-size: 14px; }
+.meeting-app ol, .meeting-app ul { margin: 0; padding-inline-start: 22px; }
+.meeting-app li button { min-height: 28px; padding: 3px 8px; font-size: 14px; }
+.os-frame .os-display .meeting-app :is(.meeting-card,.meeting-transcript) :is(h2,h3,p) {
+  color: #24312e; text-shadow: none; line-height: 1.45;
+}
+.os-frame .os-display .meeting-app :is(.meeting-card,.meeting-transcript) p { font-size: 24px; }
+.meeting-list { display: grid; gap: 6px; }
+.meeting-list button, .meeting-widget { display: grid; gap: 3px; text-align: start; }
+.meeting-transcript { display: block; max-height: 280px; overflow: auto; overflow-wrap: anywhere; line-height: 1.5; }
+.meeting-transcript p { margin: 0 0 7px; }
+.meeting-transcript time { display: inline-block; min-width: 3.5em; color: #4b625a; font-size: .82em; }
+.meeting-preview { color: #4b625a; }
+.meeting-indicator { color: #5b3026; background: #faede2; border-radius: 12px; padding: 8px 12px; width: fit-content; }
+.meeting-active { position: absolute; top: 10px; right: 10px; z-index: 4; font-size: 14px; }
+.meeting-widget { width: 100%; background: rgba(250,252,250,.67); backdrop-filter: blur(14px); }

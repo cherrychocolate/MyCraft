@@ -5,6 +5,12 @@ import bilibili_connector
 import bilibili_session
 import service_connectors
 import os_backend
+import os_connector
+import os_audio
+import meeting_service
+import personal_agent_relay
+import hmac
+import re
 import voice_backend
 import json, sqlite3, os, time, uuid, subprocess, shutil, urllib.request, urllib.parse, urllib.error, argparse
 from pathlib import Path
@@ -42,6 +48,7 @@ def init():
     a={'id':ident,'name':name,'description':description,'input':'ServiceState + ViewSpec','output':output,'category':'输出与呈现','categoryId':'O','color':'#00bde0','tags':['输出与呈现'],'example':'课表服务共享今日课程和待办状态','status':'可模拟','hardware':False,'constraints':'工作台软件模拟，不代表设备原生执行；旧 O03 组合定义保留兼容。'}
     c.execute('INSERT INTO documents VALUES(?,?,?,?,?)',(ident,'atom',json.dumps(a,ensure_ascii=False),1,time.time()))
  os_backend.initialize(connect,ROOT)
+ meeting_service.init(connect)
 def docs():
  with connect() as c:
   return [dict(json.loads(r['body']),_kind=r['kind'],_revision=r['revision']) for r in c.execute('SELECT * FROM documents ORDER BY updated DESC')]
@@ -146,6 +153,78 @@ class Handler(SimpleHTTPRequestHandler):
    self.guard(); n=int(self.headers.get('Content-Length',0))
    if n>20_000_000: raise ValueError('文件超过20MB')
    p=json.loads(self.rfile.read(n)); path=self.path
+   if path=='/api/beeper/install-composition':
+    if self.server.server_port!=8910 or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+     return self.send({'error':'请从本机模拟器安装'},403)
+    composition=os_connector.composition(connect,p)
+    draft=save({'name':composition['name'],'template':'beeper-composition','appIds':[a['id'] for a in composition['apps']],
+                'nodes':[{'id':'window','atomId':'O08'}],'edges':[]},'service')
+    os_backend.publish(connect,{'id':draft['id'],'expected':draft['_revision'],'mode':'service'})
+    return self.send({'appId':draft['id']})
+   if path=='/api/audio/session' or path.startswith('/api/meeting/'):
+    if self.server.server_port!=8910 or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+     return self.send({'error':'请从本机 Beeper 模拟器操作'},403)
+    if path=='/api/audio/session':return self.send(os_audio.issue(connect,p.get('appId')))
+    if path=='/api/meeting/install':return self.send(meeting_service.install(connect,save))
+    if not os_audio.installed_consumer(connect,meeting_service.APP_ID):
+     return self.send({'error':'请先安装实时字幕'},403)
+    return self.send(meeting_service.action(connect,path.removeprefix('/api/meeting/'),p))
+   if path.startswith('/api/beeper/'):
+    config=personal_agent_relay.config()
+    if not config or config[0]!='Muse':return self.send({'error':'Beeper 连接器未启用'},403)
+    if path in ('/api/beeper/claim','/api/beeper/receipt'):
+     if self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+      return self.send({'error':'请从本机模拟器操作'},403)
+     return self.send(os_connector.claim(p.get('clientId')) if path.endswith('/claim') else os_connector.complete(p))
+    expected=('Bearer '+config[2]).encode()
+    if self.headers.get('Origin') or not hmac.compare_digest(self.headers.get('Authorization','').encode(),expected):
+     return self.send({'error':'Beeper 连接器需要已授权的本机桥接'},401)
+    if path=='/api/beeper/discover':return self.send(os_connector.discover(connect))
+    if path=='/api/beeper/invoke':return self.send(os_connector.invoke(connect,p))
+    return self.send({'error':'未知操作'},404)
+   if path in ('/api/personal-agent/tool-result','/api/personal-agent/cancel-turn','/api/personal-agent/bilibili-search','/api/personal-agent/bilibili-video'):
+    if not isinstance(p,dict) or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or not personal_agent_relay.config():
+     return self.send({'error':'请从已配对的本地模拟器操作。'},403)
+    if path.endswith('/tool-result'):
+     accepted=personal_agent_relay.tool_result(p)
+     return self.send({'ok':accepted},200 if accepted else 409)
+    if path.endswith('/cancel-turn'):
+     accepted=personal_agent_relay.cancel_turn(p)
+     return self.send({'ok':accepted},200 if accepted else 503)
+    if path.endswith('/bilibili-video'):
+     ident=p.get('id')
+     if not isinstance(ident,str) or not re.fullmatch(r'BV[A-Za-z0-9]{10}',ident):
+      return self.send({'error':'无效的 B 站视频编号。'},400)
+     route='video?'+urllib.parse.urlencode({'id':ident})
+    else:
+     query=p.get('query')
+     if not isinstance(query,str) or not query.strip() or len(query)>80:
+      return self.send({'error':'请输入 1–80 字的视频搜索词。'},400)
+     route='search?'+urllib.parse.urlencode({'q':query.strip()})
+    url='http://127.0.0.1:18765/api/bilibili/'+route
+    try:
+     with urllib.request.urlopen(url,timeout=8) as result:
+      data=json.loads(result.read(150000))
+    except (OSError,ValueError):
+     return self.send({'error':'本地 GlassTube 暂时无法读取该 B 站结果。'},502)
+    return self.send(data)
+   if path=='/api/personal-agent/turn':
+    if self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
+     return self.send({'error':'请从本地模拟器操作。'},403)
+    context=p.pop('osContext',None)
+    if isinstance(context,dict):p['osContext']=os_connector.context_for_muse(connect,context)
+    if p.get('stream') is not True:return self.send(personal_agent_relay.turn(p))
+    self.send_response(200)
+    self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+    self.send_header('Connection','close')
+    self.end_headers()
+    self.close_connection=True
+    def emit(value):
+     self.wfile.write((json.dumps(value,ensure_ascii=False)+'\n').encode());self.wfile.flush()
+    try:emit(personal_agent_relay.turn(p,emit))
+    except ValueError:emit({'state':'uncertain'})
+    except OSError:pass
+    return
    if path in ('/api/bilibili/login/start','/api/bilibili/login/disconnect'):
     if self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
      raise ValueError('请从本地模拟器操作登录。')
@@ -213,4 +292,8 @@ class Handler(SimpleHTTPRequestHandler):
   except subprocess.TimeoutExpired: self.send({'error':'连接超时，请重试'},504)
   except Exception as e: self.send({'error':str(e)},400)
 if __name__=='__main__':
- parser=argparse.ArgumentParser(); parser.add_argument('--port',type=int,default=8765); args=parser.parse_args(); init(); print(f'Glasshouse running at http://127.0.0.1:{args.port}',flush=True); ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
+ parser=argparse.ArgumentParser(); parser.add_argument('--port',type=int,default=8765); args=parser.parse_args(); init();
+ with ThreadingHTTPServer(('127.0.0.1',args.port),Handler) as httpd:
+  if args.port==8910:meeting_service.worker(connect)
+  print(f'Glasshouse running at http://127.0.0.1:{args.port}',flush=True)
+  httpd.serve_forever()

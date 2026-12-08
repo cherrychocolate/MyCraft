@@ -36,7 +36,7 @@
   const v=osVoiceState;
   return `<div class="kai-conversation" aria-label="当前对话内容">
     <div class="kai-bubble kai-user" data-turn="input" ${v.transcript&&!v.answer&&!v.error?'':'hidden'}>${esc(v.transcript)}</div>
-    <article class="kai-reply" ${v.answer||v.error?'':'hidden'}>
+    <article class="kai-reply" ${v.answer||v.error||window.PersonalAgent?.hasReplySurface?.()?'':'hidden'}>
     <div class="kai-bubble kai-assistant lego-voice-answer" data-turn="reply" role="status" ${v.answer&&!v.error?'':'hidden'}>${LegoReplyContent.render(v.answer)}</div>
     ${v.error?`<p class="kai-bubble kai-assistant" role="status">${esc(v.error)}</p>`:''}
     ${v.speechError?`<p class="kai-bubble kai-assistant" role="status">播报暂不可用。${esc(v.speechError)}</p>`:''}
@@ -64,12 +64,12 @@
     <button ${reply&&busy?'disabled':''}>${reply?'预览':'发送'}</button></form>`:'';
   const controls=reply?`<button data-kai-control="reply-mic" ${LegoMessages.capture()==='processing'?'disabled':''}>${LegoMessages.capture()==='listening'?'停止录音':'麦克风'}</button>
     <button data-kai-control="reply-sample" ${LegoMessages.capture()==='processing'?'disabled':''}>载入示例语音</button>`:
-   voiceOpen?`<button data-os="record" ${busy&&!osRecorder?'disabled':''}>${osRecorder?'停止录音':'麦克风'}</button>
+   voiceOpen?`<button data-os="record" ${busy&&!osRecorder&&!window.KaiGoogleLive?.active()?'disabled':''}>${window.KaiGoogleLive?.active()?'结束 Google Live':window.KaiGoogleLive?.enabled?'Google Live 麦克风':osRecorder?'停止录音':'麦克风'}</button>
     <button data-os="speak" ${!osVoiceState.answer||busy||osVoiceState.synthesizing?'disabled':''}>播报</button>
     <button data-os="stop-audio">停止</button><button data-kai-control="hide">收起</button>
     ${window.PersonalAgent?.controls()||''}<button data-os="voice-config">连接设置</button>`:
     `<button data-kai-control="wake">唤醒 Kai</button>${osPage==='home'?'':`<span class="kai-dock-status" role="status" ${activity?'':'hidden'}>${activity}</span>`}<button data-kai-control="demo-message">模拟来信</button>`;
-  return `<section class="kai-dock-controls" aria-label="${reply?'模拟消息输入':'模拟助手控制'}">${form}<div class="kai-dock-actions">${controls}</div></section>`;
+  return `<section class="kai-dock-controls" aria-label="${reply?'模拟消息输入':'模拟助手控制'}">${form}<div class="kai-dock-actions">${controls}</div>${voiceOpen&&window.LegoMuseAgent?.enabled?window.KaiLatency.markup():''}</section>`;
  }
  function hints(){const current=E.spatial(osPage);return `<nav class="lego-spaces" aria-label="四向系统空间" data-current-space="${current}">${[['up','控制中心'],['left','快捷应用'],['right','看板与通知'],['down','应用中心']].map(([dir,label])=>`<button class="lego-edge edge-${dir}" data-lego-space="${dir}" aria-label="${label}" tabindex="-1"><i></i><span>${label}</span></button>`).join('')}<div class="lego-space-track" aria-hidden="true"><i class="${current==='left'?'current':''}"></i><i class="${current==='home'?'current':''}"></i><i class="${current==='right'?'current':''}"></i></div></nav>`}
  function presence(){
@@ -90,7 +90,6 @@
  function bindGestures(){const frame=$('.os-frame');if(!frame)return;let drag=null;frame.addEventListener('pointerdown',e=>{const edge=e.target.closest('[data-lego-space]');if(!edge&&!e.target.matches('.lego-home'))return;drag={x:e.clientX,y:e.clientY,edge:edge?.dataset.legoSpace,target:e.target};drag.target.setPointerCapture?.(e.pointerId)});frame.addEventListener('pointermove',e=>{if(!drag)return;const dx=(e.clientX-drag.x)/osScale,dy=(e.clientY-drag.y)/osScale;const home=$('.lego-home');if(home)home.style.transform=`translate(${Math.max(-18,Math.min(18,dx*.12))}px,${Math.max(-18,Math.min(18,dy*.12))}px)`;frame.dataset.dragging='true'});frame.addEventListener('pointerup',e=>{if(!drag)return;const dir=E.gesture((e.clientX-drag.x)/osScale,(e.clientY-drag.y)/osScale,drag.edge);drag=null;frame.dataset.dragging='false';if($('.lego-home'))$('.lego-home').style.transform='';if(dir){suppressEdgeClickUntil=Date.now()+500;navigateSpace(dir)}});frame.addEventListener('pointercancel',()=>{drag=null;frame.dataset.dragging='false';if($('.lego-home'))$('.lego-home').style.transform=''})}
  function hydrate(){const id=pinId();if(!id||attempted.has(id))return;const i=osInstance(id);if(!i||i.s.status!=='idle')return;attempted.add(id);const cfg=i.doc.runtimeConfig||{};if((i.doc.template==='weather'&&cfg.lat!=null&&cfg.lon!=null)||(i.doc.template==='calendar'&&(cfg.calendarMode!=='live'||cfg.calendarId)))setTimeout(()=>{if(osData&&pinId()===id)osRun(id)},0)}
  function showVoice(){
-  if(!voiceOpen&&!osVoiceState.busy)window.ModelCenter?.call('agent/warm',{}).catch(()=>{});
   if(!voiceOpen){
    arrival=$('.kai-launch')?.getBoundingClientRect();
    kaiWakeUntil=performance.now()+kaiClipMs;
@@ -134,6 +133,7 @@
   $('.os-side')?.insertAdjacentHTML('beforeend','<button id="lego-home-settings">主页布局与语音形态</button>');
   $('#lego-home-settings').onclick=homeSettings;
   $('.os-controller-dock')?.insertAdjacentHTML('afterbegin',voiceDock());
+  window.KaiLatency?.draw();
   const form=$('#lego-voice-form'),field=$('#lego-voice-input');
   if(form&&field){
    const reply=form.dataset.mode==='message';
@@ -191,8 +191,8 @@
  function measure(){if(!osRecorder||!osRecordingStream){if(meter){meter.context.close().catch(()=>{});meter=null}return 0}try{if(!meter){const context=new AudioContext(),analyser=context.createAnalyser();analyser.fftSize=256;context.createMediaStreamSource(osRecordingStream).connect(analyser);meter={context,analyser,data:new Float32Array(256)}}meter.analyser.getFloatTimeDomainData(meter.data);return Math.min(1,Math.sqrt(meter.data.reduce((a,v)=>a+v*v,0)/meter.data.length)*6)}catch{return 0}}
  function updateFeedback(){
   if(!osData)return;
-  const v=osVoiceState,playing=!!osAudioPlayer&&!osAudioPlayer.paused&&!osAudioPlayer.ended;
-  const recording=!!osRecorder&&!window.LegoMessages?.composing();
+  const v=osVoiceState,playing=window.KaiGoogleLive?.playing()||!!osAudioPlayer&&!osAudioPlayer.paused&&!osAudioPlayer.ended;
+  const recording=window.KaiGoogleLive?.recording()||!!osRecorder&&!window.LegoMessages?.composing();
   const now=performance.now();
   const nextPhase=E.phase(v,recording,playing,typing&&voiceOpen);
   phase=nextPhase;

@@ -1,0 +1,144 @@
+"""Beeper commands, backed by the installed OS releases and the foreground simulator."""
+from concurrent.futures import Future, TimeoutError
+from threading import Lock
+import time
+import uuid
+
+import os_backend
+import os_audio
+import meeting_service
+
+
+PAGES = ('home', 'center', 'dashboard', 'notifications', 'settings', 'quick', 'controls', 'tasks', 'browser')
+TOOLS = {
+    'os.status': ('Read the foreground OS page, active app, and Do Not Disturb state.', {}),
+    'os.navigate': ('Navigate to an OS page.', {'page': {'enum': PAGES}}),
+    'os.open_app': ('Open an installed OS app. Use an ID from apps.', {'appId': {'type': 'string'}}),
+    'service.compose': ('Preview a new installable service with links to existing installed apps. Use this for a dashboard or launcher.', {'name': {'type': 'string'}, 'appIds': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 6}}),
+    'os.set_dnd': ('Turn Do Not Disturb on or off when the user asks.', {'enabled': {'type': 'boolean'}}),
+}
+BUILD = ('Preview the meeting captions service from the OS template. Installation and recording are separate user actions.', {})
+MEETING_SEARCH = ('Search meeting transcripts and summaries that the user shared with Muse. Results include source segments.',
+                  {'query': {'type': 'string', 'maxLength': 120}})
+MEETING_READ = ('Read up to 20 consecutive source segments of a shared meeting. Start at sequence 1 or a search match.', {
+    'meetingId': {'type': 'string'}, 'fromSeq': {'type': 'integer', 'minimum': 1, 'maximum': 5000},
+})
+MEETING_TOOLS = {'meeting.search': MEETING_SEARCH, 'meeting.read': MEETING_READ}
+_pending = {}
+_lock = Lock()
+
+
+def discover(connect):
+    state = os_backend.state(connect)
+    installed = state['state']['installed']
+    apps = [{'id': release['sourceId'], 'name': release['name'], 'version': release['version']}
+            for release in state['releases']
+            if release['mode'] != 'watchface'
+            and installed.get(release['sourceId'], {}).get('enabled')
+            and installed[release['sourceId']]['releaseId'] == release['id']]
+    commands = {**TOOLS, 'service.prepare_captions': BUILD}
+    if any(app['id'] == meeting_service.APP_ID for app in apps):
+        commands.update(MEETING_TOOLS)
+    return {'apps': apps, 'capabilities': [{
+        'id': os_audio.CAPABILITY, 'version': os_audio.API_VERSION,
+        'available': os_audio.entitlement(), 'usage': 'installedApp',
+        'description': 'Stream captions from the microphone with user consent. Declare this skill in the app release.',
+    }], 'tools': [
+        {'id': ident, 'description': description, 'inputSchema': {
+            'type': 'object', 'properties': properties, 'required': list(properties),
+            'additionalProperties': False,
+        }} for ident, (description, properties) in commands.items()
+    ]}
+
+
+def context_for_muse(connect, supplied):
+    page = supplied.get('page')
+    result = {'page': page if page in (*PAGES, 'app', 'hub', 'voice') else 'unknown'}
+    client_id = supplied.get('clientId')
+    if isinstance(client_id, str) and len(client_id) == 36:
+        result['clientId'] = client_id
+    if page == 'app':
+        app = next((item for item in discover(connect)['apps'] if item['id'] == supplied.get('appId')), None)
+        if app:
+            result['app'] = app
+            if app['id'] == meeting_service.APP_ID:
+                result['captionRecording'] = supplied.get('recording') is True
+    return result
+
+
+def composition(connect, args):
+    name, ids = args.get('name'), args.get('appIds')
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 48:
+        raise ValueError('服务名称须为 1–48 字')
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 6 or any(not isinstance(i, str) for i in ids):
+        raise ValueError('请选择 1–6 个已安装的服务')
+    apps = {a['id']: a for a in discover(connect)['apps']}
+    if any(i not in apps for i in ids):
+        raise ValueError('包含未安装的服务')
+    return {'name': name.strip(), 'apps': [apps[i] for i in dict.fromkeys(ids)]}
+
+
+def invoke(connect, payload):
+    command = payload.get('tool')
+    args = payload.get('arguments', {})
+    commands = {**TOOLS, 'service.prepare_captions': BUILD, **MEETING_TOOLS}
+    if not isinstance(command, str) or command not in commands or not isinstance(args, dict):
+        raise ValueError('未知 OS 操作')
+    if args.keys() != commands[command][1].keys():
+        raise ValueError('操作参数无效')
+    if command == 'service.compose':
+        args = composition(connect, args)
+    if command in MEETING_TOOLS:
+        if not os_audio.installed_consumer(connect, meeting_service.APP_ID):
+            raise ValueError('实时字幕服务尚未安装')
+        if command == 'meeting.read':
+            return {'ok': True, **meeting_service.read_shared(connect, args['meetingId'], args['fromSeq'])}
+        return {'ok': True, **meeting_service.query(connect, args['query'], muse=True)}
+    if command == 'os.navigate' and args['page'] not in PAGES:
+        raise ValueError('系统页面不可用')
+    if command == 'os.open_app' and args['appId'] not in {app['id'] for app in discover(connect)['apps']}:
+        raise ValueError('此应用未安装或已停用')
+    if command == 'os.set_dnd' and type(args['enabled']) is not bool:
+        raise ValueError('勿扰开关需要布尔值')
+
+    ident = str(uuid.uuid4())
+    receipt = Future()
+    action = {'id': ident, 'tool': command, 'arguments': args, 'expiresAt': time.time() + 6, 'clientId': payload.get('clientId')}
+    with _lock:
+        if len(_pending) >= 8:
+            return {'ok': False, 'error': '系统操作队列已满'}
+        _pending[ident] = [action, receipt, False]
+    started = time.monotonic()
+    try:
+        result = receipt.result(timeout=6)
+    except TimeoutError:
+        with _lock:
+            claimed = _pending[ident][2]
+        result = {'ok': False, 'error': '模拟器已接收，执行结果未确认' if claimed else '请将本机模拟器保持在前台'}
+    finally:
+        with _lock:
+            del _pending[ident]
+    return {**result, 'id': ident, 'elapsedMs': round((time.monotonic() - started) * 1000)}
+
+
+def claim(client_id=None):
+    with _lock:
+        for entry in _pending.values():
+            target = entry[0]['clientId']
+            if not entry[2] and (not target or target == client_id) and entry[0]['expiresAt'] > time.time():
+                entry[2] = True
+                return {'action': entry[0]}
+    return {'action': None}
+
+
+def complete(payload):
+    ident = payload.get('id')
+    result = payload.get('result')
+    if not isinstance(ident, str) or not isinstance(result, dict) or type(result.get('ok')) is not bool:
+        raise ValueError('执行回执无效')
+    with _lock:
+        entry = _pending.get(ident)
+        if entry is None or not entry[2] or entry[1].done():
+            return {'accepted': False}
+        entry[1].set_result(result)
+    return {'accepted': True}
