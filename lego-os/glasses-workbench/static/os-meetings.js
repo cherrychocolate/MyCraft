@@ -2,19 +2,46 @@
 (() => {
   if (location.origin !== 'http://127.0.0.1:8910') return;
   const appId = 'beeper-meeting-captions';
+  const translationId = 'beeper-meeting-translation';
+  const appIds = [appId, translationId];
+  const translating = () => osActive === translationId;
+  const translations = new Map();
+  let language = 'en', translationJobs = Promise.resolve();
   let recorder, active, busy = false, detail, history = [], preview = '', message = '', search = '';
   let notes = [], draftTitle = '', pending = new Set(), recent = null, recentLoading = false;
   let shareDefault = localStorage.getItem('beeper.meeting.share') === '1';
   const rpc = (command, payload = {}) => api('meeting/' + command, payload);
-  const showing = () => osPage === 'app' && osActive === appId;
+  const showing = () => osPage === 'app' && appIds.includes(osActive);
   const installed = () => osInstalled().some(app => app.id === appId);
   const elapsed = ms => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const date = value => new Intl.DateTimeFormat('zh-CN', {month: 'numeric', day: 'numeric', hour: '2-digit',
     minute: '2-digit', timeZone: 'Asia/Shanghai'}).format(new Date(value * 1000));
   const button = (action, label, attrs = '') => `<button type="button" data-meeting="${action}" ${attrs}>${label}</button>`;
 
-  function rows(entries) {
-    return entries.map(entry => `<p id="caption-${entry.seq}"><time>${elapsed(entry.ms)}</time>${esc(entry.text)}</p>`).join('');
+  function rows(entries, meetingId = active?.id) {
+    return entries.map(entry => {
+      const output = translations.get(`${meetingId}:${entry.seq}:${language}`);
+      const extra = translating() ? [
+        output?.text ? `<small class="meeting-translation">${esc(output.text)}</small>` : '',
+        output?.error ? `<small class="meeting-translation" role="status">${esc(output.error)}</small>` : '',
+        !output?.text && !active && meetingId ? button('translate', output?.error ? '重试' : '翻译',
+          `data-caption-seq="${entry.seq}"`) : '',
+      ].join('') : '';
+      return `<p id="caption-${entry.seq}"><time>${elapsed(entry.ms)}</time>${esc(entry.text)}${extra}</p>`;
+    }).join('');
+  }
+
+  async function translateSegment(id, seq, targetLanguage) {
+    const key = `${id}:${seq}:${targetLanguage}`;
+    if (translations.get(key)?.text) return;
+    try {
+      const result = await rpc('translate', {id, seq, language: targetLanguage});
+      translations.set(key, {text: result.text});
+    } catch (error) {
+      translations.set(key, {error: error.message});
+    }
+    if (active?.id === id) liveUpdate();
+    else if (showing() && detail?.id === id) renderOS();
   }
 
   function liveUpdate() {
@@ -52,11 +79,14 @@
         ${summary(detail.summary, detail.segments)}${detail.error ? `<p>${esc(detail.error)}</p>` : ''}
         <div class="meeting-actions">${button('share', detail.share ? '停止共享给 Muse' : '允许 Muse 查询')}
           ${detail.share && detail.status === 'ready' && detail.summary?.source !== 'muse' ? button('retry', detail.error ? '重试 Muse 总结' : '生成 Muse 总结') : ''}${button('delete', '删除记录')}</div>
-        <h2>字幕原文</h2><div class="meeting-transcript" tabindex="0">${rows(detail.segments) || '<p>没有收录到字幕</p>'}</div>`;
+        <h2>字幕原文</h2><div class="meeting-transcript" tabindex="0">${rows(detail.segments, detail.id) || '<p>没有收录到字幕</p>'}</div>`;
     } else {
-      content = `<header><h1>实时字幕</h1>${back}</header>
+      content = `<header><h1>${translating() ? '字幕翻译' : '实时字幕'}</h1>${back}</header>
         <form id="meeting-start" class="meeting-card"><label>会议名称<input name="title" maxlength="100" required
           placeholder="例如：产品周会" value="${esc(draftTitle)}"></label>
+          ${translating() ? `<label>目标语言<select name="language"><option value="en">英语</option>
+          <option value="zh">简体中文</option><option value="ja">日语</option></select></label>
+          <small>已确认的字幕片段发送至 Google 翻译。</small>` : ''}
           <label class="meeting-checkbox"><input type="checkbox" name="share" ${shareDefault ? 'checked' : ''}>用 Muse 生成会后总结并允许后续查询</label>
           <small>使用麦克风和 Google 实时转写。字幕保存在本机。</small>
           <button ${busy ? 'disabled' : ''}>${busy ? '正在连接…' : '开始字幕'}</button></form>
@@ -93,6 +123,8 @@
     if (busy || active) return;
     const fields = new FormData(form);
     const share = fields.has('share');
+    const activeApp = osActive;
+    language = String(fields.get('language') || language);
     draftTitle = String(fields.get('title')).trim();
     if (!draftTitle) return;
     shareDefault = share;
@@ -103,7 +135,7 @@
     preview = '';
     renderOS();
     try {
-      recorder = await OsAudio.transcribe(appId, {
+      recorder = await OsAudio.transcribe(activeApp, {
         preview(text) { preview = text; liveUpdate(); },
         segment(text, ms) {
           if (!active) return;
@@ -114,12 +146,17 @@
             active.unsaved.push(row);
             message = '部分字幕正在等待保存';
           });
+          if (activeApp === translationId) {
+            const saved = active.writes;
+            const targetLanguage = language;
+            translationJobs = translationJobs.then(() => saved).then(() => translateSegment(id, row.seq, targetLanguage));
+          }
           liveUpdate();
         },
         error(reason) { message = reason; if (active && !busy) void finish(); },
       });
       const {id} = await rpc('start', {title: draftTitle, share});
-      active = {id, title: draftTitle, writes: Promise.resolve(), unsaved: []};
+      active = {id, appId: activeApp, title: draftTitle, writes: Promise.resolve(), unsaved: []};
     } catch (error) {
       recorder?.close();
       recorder = null;
@@ -156,8 +193,8 @@
   osApp = () => showing() ? panel() : app();
   const launch = osLaunch;
   osLaunch = async id => {
-    if (id !== appId) return launch(id);
-    if (!installed()) throw Error('实时字幕尚未安装');
+    if (!appIds.includes(id)) return launch(id);
+    if (!osInstalled().some(app => app.id === id)) throw Error('实时字幕尚未安装');
     osPage = 'app'; osActive = id; osOverlay = null;
     renderOS();
     await list();
@@ -198,6 +235,10 @@
     if (!target) return click(event);
     const action = target.dataset.meeting;
     try {
+      if (action === 'translate' && detail) {
+        target.disabled = true;
+        return await translateSegment(detail.id, Number(target.dataset.captionSeq), language);
+      }
       if (action === 'finish') return await finish();
       if (action === 'home') return osHome();
       if (action === 'source') return $(`#caption-${target.dataset.sourceId}`)?.scrollIntoView({block: 'nearest'});
@@ -237,7 +278,7 @@
   renderOS = () => {
     render();
     if (active && !showing()) $('.os-display')?.insertAdjacentHTML('beforeend',
-      `<button class="meeting-active" data-launch="${appId}">麦克风 · 实时字幕</button>`);
+      `<button class="meeting-active" data-launch="${active.appId || appId}">麦克风 · 实时字幕</button>`);
   };
 
   async function loadRecent() {

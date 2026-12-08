@@ -260,7 +260,7 @@ def turn_prompt(request_id, text, voice, legacy=False, os_tools=False, local_evi
         f'For these tool calls use request_id {request_id}. Answer in the user’s language.'
     )
     if os_tools:
-        instructions += (' For explicit Beeper control and installed Beeper apps, use lego.discover then lego.invoke. The foreground metadata identifies the current app. For a new dashboard that groups installed apps, use service.compose. '
+        instructions += (' For explicit Beeper control and installed Beeper apps, use lego.discover then lego.invoke. The foreground metadata identifies the current app. For preview-only requests use service.compose. If the user asks to create a working subtitle translation app, install it with service.publish_caption_translation. For an app-group dashboard the user explicitly wants published, call service.publish_composition. Only report installation if a real releaseId was returned. A generated GUI is only a preview. '
                          'Report success only if the OS returns success. '
                          'For a playable video list, YouTube podcasts, or local weather/calendar data, call lego.read_service '
                          'before answering. You may research first and pass video_ids for verified playback or pass focused search terms. '

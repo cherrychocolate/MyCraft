@@ -14,9 +14,11 @@ TOOLS = {
     'os.status': ('Read the foreground OS page, active app, and Do Not Disturb state.', {}),
     'os.navigate': ('Navigate to an OS page.', {'page': {'enum': PAGES}}),
     'os.open_app': ('Open an installed OS app. Use an ID from apps.', {'appId': {'type': 'string'}}),
+    'service.publish_caption_translation': ('Publish and install the working caption translation app in the local App Center when explicitly asked to create or install a usable translation app. Reports the real installed release.', {}),
     'service.compose': ('Preview a new installable service with links to existing installed apps. Use this for a dashboard or launcher.', {'name': {'type': 'string'}, 'appIds': {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 6}}),
     'os.set_dnd': ('Turn Do Not Disturb on or off when the user asks.', {'enabled': {'type': 'boolean'}}),
 }
+PUBLISH = ('Publish a real App Center entry from installed apps when the user explicitly asks to install or publish.', TOOLS['service.compose'][1])
 BUILD = ('Preview the meeting captions service from the OS template. Installation and recording are separate user actions.', {})
 MEETING_SEARCH = ('Search meeting transcripts and summaries that the user shared with Muse. Results include source segments.',
                   {'query': {'type': 'string', 'maxLength': 120}})
@@ -36,8 +38,8 @@ def discover(connect):
             if release['mode'] != 'watchface'
             and installed.get(release['sourceId'], {}).get('enabled')
             and installed[release['sourceId']]['releaseId'] == release['id']]
-    commands = {**TOOLS, 'service.prepare_captions': BUILD}
-    if any(app['id'] == meeting_service.APP_ID for app in apps):
+    commands = {**TOOLS, 'service.prepare_captions': BUILD, 'service.publish_composition': PUBLISH}
+    if any(app['id'] in (meeting_service.APP_ID, meeting_service.TRANSLATION_ID) for app in apps):
         commands.update(MEETING_TOOLS)
     return {'apps': apps, 'capabilities': [{
         'id': os_audio.CAPABILITY, 'version': os_audio.API_VERSION,
@@ -61,7 +63,7 @@ def context_for_muse(connect, supplied):
         app = next((item for item in discover(connect)['apps'] if item['id'] == supplied.get('appId')), None)
         if app:
             result['app'] = app
-            if app['id'] == meeting_service.APP_ID:
+            if app['id'] in (meeting_service.APP_ID, meeting_service.TRANSLATION_ID):
                 result['captionRecording'] = supplied.get('recording') is True
     return result
 
@@ -78,18 +80,33 @@ def composition(connect, args):
     return {'name': name.strip(), 'apps': [apps[i] for i in dict.fromkeys(ids)]}
 
 
-def invoke(connect, payload):
+def publish_composition(connect, save, payload):
+    draft = composition(connect, payload)
+    saved = save({'name': draft['name'], 'template': 'beeper-composition',
+                  'appIds': [app['id'] for app in draft['apps']],
+                  'nodes': [{'id': 'window', 'atomId': 'O08'}], 'edges': []}, 'service')
+    publication = os_backend.publish(connect, {'id': saved['id'], 'expected': saved['_revision'], 'mode': 'service'})
+    return {'ok': True, 'installed': publication['installed'], 'appId': saved['id'],
+            'releaseId': publication['release']['id'], 'name': draft['name']}
+
+
+def invoke(connect, payload, save=None):
     command = payload.get('tool')
     args = payload.get('arguments', {})
-    commands = {**TOOLS, 'service.prepare_captions': BUILD, **MEETING_TOOLS}
+    commands = {**TOOLS, 'service.prepare_captions': BUILD, 'service.publish_composition': PUBLISH, **MEETING_TOOLS}
     if not isinstance(command, str) or command not in commands or not isinstance(args, dict):
         raise ValueError('未知 OS 操作')
     if args.keys() != commands[command][1].keys():
         raise ValueError('操作参数无效')
+    if command == 'service.publish_composition':
+        return publish_composition(connect, save, args)
+    if command == 'service.publish_caption_translation':
+        return {'ok': True, **meeting_service.install(connect, save, meeting_service.TRANSLATION_ID)}
     if command == 'service.compose':
         args = composition(connect, args)
     if command in MEETING_TOOLS:
-        if not os_audio.installed_consumer(connect, meeting_service.APP_ID):
+        if not any(os_audio.installed_consumer(connect, app_id)
+                   for app_id in (meeting_service.APP_ID, meeting_service.TRANSLATION_ID)):
             raise ValueError('实时字幕服务尚未安装')
         if command == 'meeting.read':
             return {'ok': True, **meeting_service.read_shared(connect, args['meetingId'], args['fromSeq'])}

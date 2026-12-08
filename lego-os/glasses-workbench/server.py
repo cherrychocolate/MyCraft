@@ -156,18 +156,18 @@ class Handler(SimpleHTTPRequestHandler):
    if path=='/api/beeper/install-composition':
     if self.server.server_port!=8910 or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
      return self.send({'error':'请从本机模拟器安装'},403)
-    composition=os_connector.composition(connect,p)
-    draft=save({'name':composition['name'],'template':'beeper-composition','appIds':[a['id'] for a in composition['apps']],
-                'nodes':[{'id':'window','atomId':'O08'}],'edges':[]},'service')
-    os_backend.publish(connect,{'id':draft['id'],'expected':draft['_revision'],'mode':'service'})
-    return self.send({'appId':draft['id']})
+    return self.send(os_connector.publish_composition(connect,save,p))
    if path=='/api/audio/session' or path.startswith('/api/meeting/'):
     if self.server.server_port!=8910 or self.headers.get('Origin')!='http://'+self.headers.get('Host',''):
      return self.send({'error':'请从本机 Beeper 模拟器操作'},403)
     if path=='/api/audio/session':return self.send(os_audio.issue(connect,p.get('appId')))
+    if path=='/api/meeting/translate':
+     if not os_audio.installed_consumer(connect,meeting_service.TRANSLATION_ID):raise ValueError('请先安装字幕翻译')
+     return self.send(meeting_service.translate(connect,p))
     if path=='/api/meeting/install':return self.send(meeting_service.install(connect,save))
-    if not os_audio.installed_consumer(connect,meeting_service.APP_ID):
-     return self.send({'error':'请先安装实时字幕'},403)
+    if not any(os_audio.installed_consumer(connect,app_id)
+               for app_id in (meeting_service.APP_ID,meeting_service.TRANSLATION_ID)):
+     return self.send({'error':'请先安装实时字幕或字幕翻译'},403)
     return self.send(meeting_service.action(connect,path.removeprefix('/api/meeting/'),p))
    if path.startswith('/api/beeper/'):
     config=personal_agent_relay.config()
@@ -180,7 +180,7 @@ class Handler(SimpleHTTPRequestHandler):
     if self.headers.get('Origin') or not hmac.compare_digest(self.headers.get('Authorization','').encode(),expected):
      return self.send({'error':'Beeper 连接器需要已授权的本机桥接'},401)
     if path=='/api/beeper/discover':return self.send(os_connector.discover(connect))
-    if path=='/api/beeper/invoke':return self.send(os_connector.invoke(connect,p))
+    if path=='/api/beeper/invoke':return self.send(os_connector.invoke(connect,p,save=save))
     return self.send({'error':'未知操作'},404)
    if path in ('/api/personal-agent/tool-result','/api/personal-agent/cancel-turn','/api/personal-agent/bilibili-search','/api/personal-agent/bilibili-video'):
     if not isinstance(p,dict) or self.headers.get('Origin')!='http://'+self.headers.get('Host','') or not personal_agent_relay.config():

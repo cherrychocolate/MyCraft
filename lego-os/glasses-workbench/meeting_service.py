@@ -12,6 +12,8 @@ import personal_agent_relay
 
 APP_ID = 'beeper-meeting-captions'
 TITLE = '实时字幕'
+TRANSLATION_ID = 'beeper-meeting-translation'
+LANGUAGES = {'en': 'English', 'zh': 'Simplified Chinese', 'ja': 'Japanese'}
 DOCUMENT = {
     'id': APP_ID, 'name': TITLE, 'template': 'meeting-captions',
     'description': '实时会议字幕、会后总结、行动卡与可检索的会议记录。',
@@ -33,12 +35,33 @@ def init(connect):
         ''')
 
 
-def install(connect, save):
-    if os_audio.installed_consumer(connect, APP_ID):
-        return {'installed': True, 'appId': APP_ID}
-    draft = save(DOCUMENT, 'service')
-    os_backend.publish(connect, {'id': APP_ID, 'expected': draft['_revision'], 'mode': 'service'})
-    return {'installed': True, 'appId': APP_ID}
+def install(connect, save, app_id=APP_ID):
+    doc = DOCUMENT
+    if app_id == TRANSLATION_ID:
+        doc = {**DOCUMENT, 'id': app_id, 'name': '字幕翻译', 'template': 'meeting-translation',
+               'description': '从 OS 音频转写或既有会议字幕生成双语字幕。'}
+    if not os_audio.installed_consumer(connect, app_id):
+        draft = save(doc, 'service')
+        os_backend.publish(connect, {'id': app_id, 'expected': draft['_revision'], 'mode': 'service'})
+    state = os_backend.state(connect)['state']['installed'][app_id]
+    return {'installed': True, 'appId': app_id} if app_id == APP_ID else {
+        'installed': True, 'appId': app_id, 'releaseId': state['releaseId'], 'name': doc['name'],
+    }
+
+
+def translate(connect, payload):
+    import google_caption_translation
+    lang = payload.get('language')
+    if not isinstance(lang, str) or lang not in LANGUAGES:
+        raise ValueError('不支持的翻译语言')
+    ident, seq = payload.get('id'), payload.get('seq')
+    if not isinstance(ident, str) or type(seq) is not int:
+        raise ValueError('会议字幕编号无效')
+    with connect() as db:
+        entry = db.execute('SELECT text FROM meeting_segments WHERE meeting_id=? AND seq=?', (ident, seq)).fetchone()
+    if entry is None:
+        raise ValueError('字幕尚未保存')
+    return {'text': google_caption_translation.translate(entry['text'], LANGUAGES[lang])}
 
 
 def load(db, ident):

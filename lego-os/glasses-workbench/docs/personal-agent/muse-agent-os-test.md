@@ -22,3 +22,7 @@
 ## 本机联调
 
 在已配对的机器运行 `muse_mac_bridge.py`，依赖 Muse Gadget SDK 与 macOS 适配器。使 `LEGO_PERSONAL_AGENT_PROVIDER=Muse`、`LEGO_PERSONAL_AGENT_PORT=8912` 和 `LEGO_PERSONAL_AGENT_KEY_FILE` 对应本机桥接配置，运行 `server.py --port 8910`。使用字幕时同环境启动 `gemini_live_voice.py`。打开 `http://127.0.0.1:8910/os.html?voiceqa=1`。
+
+## 从 Kai 发布字幕翻译
+
+本机新增 `service.publish_caption_translation`，复用 Audio API v1 和字幕记录，安装版本化的「字幕翻译」应用。明确要求发布时，Muse 用安装回执中的 `releaseId` 核对结果。仅预览时沿用草稿流程。已有应用组合可用 `service.publish_composition` 直接发布。本机 8910 已验证从全局 Kai 真正发布、应用中心显示并可打开，也用合成字幕验证了 Google 返回英文译文。真实会议中的持续双语转写仍待实测。

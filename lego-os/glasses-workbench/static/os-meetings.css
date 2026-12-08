@@ -38,3 +38,5 @@
 .meeting-indicator { color: #5b3026; background: #faede2; border-radius: 12px; padding: 8px 12px; width: fit-content; }
 .meeting-active { position: absolute; top: 10px; right: 10px; z-index: 4; font-size: 14px; }
 .meeting-widget { width: 100%; background: rgba(250,252,250,.67); backdrop-filter: blur(14px); }
+
+.meeting-translation { display: block; margin: 2px 0 7px 3.5em; }
