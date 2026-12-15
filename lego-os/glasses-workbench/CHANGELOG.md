@@ -57,3 +57,10 @@
 Kai 新姿态由内置图像生成工具制作，素材保存在 `static/assistant/kai-gestures.webp`。生成提示如下。
 
 > Create one transparent 2 by 2 sprite atlas of Kai from the supplied reference. Match the indigo eyes, magenta forehead and belly, periwinkle body, four ears and tiny paws exactly. Keep poses full body with generous equal clear margins, exactly one sprite centered within each quadrant of the square atlas, no text/box/props/shadow. Upper left Kai raises the right paw to wave beside the face; upper right Kai waves the same paw farther out, body stays put; lower left Kai mid-jump with both paws raised, full head and feet visible; lower right Kai crouches gently on landing, feet close together, full body. Consistent camera framing, lighting, same size. True transparent alpha, clean edges. Sprites never touch the cell edges.
+
+## 2026-12-15 · Stable checkpoint before Kai companion experiments
+
+- Retains main's launcher, APL, home widget management and Bilibili controls.
+- Adds local Muse bridge and scoped connector actions, Runtime V2 grants, personal feed, reading and media checkpoints. Device pairing and credentials are not included.
+- Shares Optical V2 service surfaces and Beeper 01 weather, adds proposal checks and official GlassTube startup recovery. Embedded video availability and startup latency remain provider-dependent.
+- The companion interaction experiment is deliberately excluded. No live deployment or generated release assets.

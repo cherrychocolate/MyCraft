@@ -136,6 +136,15 @@ export default {async fetch(req,env){
    const data=path.startsWith('/api/models/')?await models(path.slice(12),env,owner,p,url):await api(path.slice(5),env,owner,p,url);
    return json(sanitize(data,env));
   }
+  // Official YouTube UI is an allowlisted same-origin child of the public simulator.
+  // Do not serve arbitrary .html assets or expose the private workbench.
+  if(path==='/glasstube/'&&!isPost){
+   const asset=ASSETS['/glasstube/index.html'];
+   if(!asset)throw fail('播放器资源未打包',404);
+   const response=binary(bytes(asset.base64),asset.type);
+   response.headers.set('Referrer-Policy','strict-origin-when-cross-origin');
+   return response;
+  }
   if(isPost||path.endsWith('.html')||path.startsWith('/architecture/')||path.startsWith('/qa-report/'))throw forbidden();
   if(path.startsWith('/user-media/')){
    if(!isOwner(user,env)||!await hasPageSession(req,env,user))throw forbidden();

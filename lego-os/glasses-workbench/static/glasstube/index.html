@@ -439,16 +439,16 @@ const SCREENS = {
     const v=BY[e.vid];
     const next=related(v);
     const html=
-      `<div class="player"><div id="yt"></div><div class="pfb" id="pfb">${thumb(v)}<div class="pmsg" id="pmsg">正在加载播放器…</div></div></div>`+
+      `<div class="player"><div id="yt"></div><div class="pfb" id="pfb">${thumb(v)}<div class="pmsg" id="pmsg" role="status">正在加载播放器…</div></div></div>`+
       `<div class="prog"><div class="bar"><i id="pbar"></i></div><span id="ptime">0:00 / --:--</span></div>`+
       `<div class="winfo"><h1>${esc(v.t)}</h1><p>${esc(v.c)} · ${TOPICS[v.k].name}</p></div>`+
       `<div class="rail" id="rail">`+
         rb('rew','rew','−10 秒')+rb('play','play','播放')+rb('fwd','fwd','+10 秒')+
         rb('like','heart','点赞',has('liked',v.id))+rb('later','later','稍后',has('later',v.id))+rb('sound','play','声音')+
       `</div>`+
-      `<p class="blurb">${esc(v.b)}</p><div id="play-recovery" class="chips" hidden><button class="f chip" data-key="act:retry" data-act="retry">重试</button><a class="f chip" data-key="act:external" href="https://www.youtube.com/watch?v=${esc(v.id)}" target="_blank" rel="noopener noreferrer">在 YouTube 播放</a></div>`+
+      `<p class="blurb">${esc(v.b)}</p><div id="play-recovery" class="chips" hidden><button class="f chip" data-key="act:retry" data-act="retry">重试</button></div>`+
       shelf('next','接下来播放',next);
-    return {title:v.c, crumb:'正在播放', html, focus:'act:play', watch:true,
+    return {title:v.c, crumb:'视频', html, focus:'act:play', watch:true,
       hints:[['●','操作'],['↕','控件 / 推荐'],['Esc','返回']], after:()=>mountPlayer(v.id)};
   },
 };
@@ -691,7 +691,7 @@ async function officialSearch(query){
  }
 }
 function openWatch(id){
-  addHist(id);
+
   if(topE().name==='watch') replaceTop({name:'watch',vid:id});   // 连续播放不加深历史栈
   else push({name:'watch',vid:id});
 }
@@ -703,10 +703,19 @@ function action(a){
   const id=e.vid;
   if(a==='like'){ const on=toggle('liked',id); $('#rb-like').classList.toggle('on',on); toast(on?'已点赞 · 推荐会更懂你':'已取消点赞'); }
   if(a==='later'){ const on=toggle('later',id); $('#rb-later').classList.toggle('on',on); toast(on?'已加入稍后观看':'已移出稍后观看'); }
-  if(a==='retry'){cleanupWatch();mountPlayer(id);return;}
+  if(a==='retry'){
+    cleanupWatch();
+    // YT.Player.destroy removes its iframe and may also remove the mount point.
+    const slot=document.createElement('div');slot.id='yt';
+    const old=$('#yt');
+    if(old)old.replaceWith(slot);else $('.player').prepend(slot);
+    $('#play-recovery').hidden=true;
+    setMsg('正在重新连接…');
+    mountPlayer(id);return;
+  }
   if(a==='sound'){if(player?.isMuted?.()){player.unMute();toast('声音已开启');}else{player?.mute?.();toast('已静音');}return;}
-  if(a==='play'){ if(!player||!player.getPlayerState) return toast('播放器不可用'); (player.getPlayerState()===1)?player.pauseVideo():player.playVideo(); }
-  if(a==='rew'||a==='fwd'){ if(!player||!player.getCurrentTime) return toast('播放器不可用'); player.seekTo(Math.max(0,player.getCurrentTime()+(a==='fwd'?10:-10)),true); toast(a==='fwd'?'+10 秒':'−10 秒'); }
+  if(a==='play'){ if(!player||!player.getPlayerState) return toast('正在连接播放器，请稍候'); (player.getPlayerState()===1)?player.pauseVideo():player.playVideo(); }
+  if(a==='rew'||a==='fwd'){ if(!player||!player.getCurrentTime) return toast('正在连接播放器，请稍候'); player.seekTo(Math.max(0,player.getCurrentTime()+(a==='fwd'?10:-10)),true); toast(a==='fwd'?'+10 秒':'−10 秒'); }
 }
 
 /* =========================================================
@@ -755,26 +764,71 @@ function loadYT(){
   }).catch(err=>{ ytP=null; throw err; });
   return ytP;
 }
+let personalVideo='',personalOffset=0,mediaTrace=null;
+function markMedia(stage){
+  if(!mediaTrace||mediaTrace[stage]!=null)return;
+  mediaTrace[stage]=Math.round(performance.now()-mediaTrace.started);
+  performance.mark('glasstube:'+stage);
+}
+function reportMedia(state){
+  if(!personalVideo||mediaTrace?.video!==personalVideo||parent===window)return;
+  parent.LegoFeed?.progress(personalVideo,personalOffset,state);
+}
+window.glassPlaybackTiming=()=>mediaTrace&&({...mediaTrace});
 function mountPlayer(vid){
   const token=++watchToken;
-  loadYT().then(()=>{
+  mediaTrace={video:vid,started:performance.now(),startAt:personalVideo===vid?personalOffset:0};
+  reportMedia('loading');
+  const recover=message=>{
+    if(token!==watchToken)return;
+    const recovery=$('#play-recovery');
+    if(recovery)recovery.hidden=false;
+    setMsg(message);
+  };
+  let ready=false;
+  const timeout=setTimeout(()=>recover(ready?'等待视频缓冲，可重试或选择其他视频':'播放器连接较慢，可重试或选择其他视频'),10000);
+  const stalled=setTimeout(()=>{
+    if(token!==watchToken||mediaTrace?.error!=null)return;
+    markMedia('startupTimeout');
+    reportMedia('failed');
+    recover('视频长时间未能起播，请重试或选择其他视频');
+  },40000);
+  const sdk=loadYT();
+  const frame=document.createElement('iframe');
+  frame.id='yt';frame.title='YouTube 官方播放器';frame.tabIndex=-1;
+  frame.referrerPolicy='strict-origin-when-cross-origin';
+  frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture';
+  const params=new URLSearchParams({enablejsapi:1,origin:location.origin,controls:0,rel:0,playsinline:1,disablekb:1,autoplay:1,mute:1,start:mediaTrace.startAt});
+  frame.src='https://www.youtube.com/embed/'+vid+'?'+params;
+  $('#yt').replaceWith(frame);
+  sdk.then(()=>{
     if(token!==watchToken) return;
-    player=new YT.Player('yt',{ videoId:vid, host:'https://www.youtube.com',
-      playerVars:{origin:location.origin,autoplay:1,controls:0,rel:0,playsinline:1,modestbranding:1,iv_load_policy:3,fs:0,disablekb:1},
+    markMedia('apiReady');
+    if(!frame.isConnected)return;
+    player=new YT.Player(frame,{
       events:{
-        onReady:ev=>{ const f=ev.target.getIframe(); f.tabIndex=-1; f.setAttribute('aria-hidden','true'); ev.target.mute(); ev.target.playVideo(); setMsg('点击“播放”开始（若未自动播放）'); },
-        onStateChange:onState,
-        onError:ev=>{ console.warn('YT error',ev.data); $('#pfb')&&$('#pfb').classList.remove('hide');
+        onReady:ev=>{ if(token!==watchToken)return;ready=true;markMedia('embedReady');const f=ev.target.getIframe(); f.tabIndex=-1; f.setAttribute('aria-hidden','true'); ev.target.mute(); ev.target.playVideo(); setMsg('正在缓冲…'); },
+        onStateChange:ev=>{if(token!==watchToken)return;if(ev.data===1){if(mediaTrace.playing==null)addHist(vid);clearTimeout(timeout);clearTimeout(stalled);}onState(ev);},
+        onAutoplayBlocked:()=>{if(token!==watchToken)return;
+          clearTimeout(timeout);clearTimeout(stalled);markMedia('blocked');reportMedia('paused');
+          recover('自动播放被阻止，请按播放键');},
+        onError:ev=>{ if(token!==watchToken)return;clearTimeout(timeout);clearTimeout(stalled);markMedia('error');reportMedia('failed');console.warn('YT error',ev.data); $('#pfb')&&$('#pfb').classList.remove('hide');
           const recovery=$('#play-recovery');if(recovery)recovery.hidden=false;
-          setMsg(ev.data===101||ev.data===150?'作者不允许嵌入播放该视频。':`播放器错误（${ev.data}），请稍后重试。`); },
+          setMsg(ev.data===153?'播放器缺少来源标识（153），请重新加载模拟器':ev.data===100?'视频已删除或为私密视频，请换一条':ev.data===101||ev.data===150?'作者不允许嵌入播放该视频。':`播放器错误（${ev.data}），请稍后重试。`); },
       }});
     progTimer=setInterval(updateProg,500);
-  }).catch(()=>{ if(token===watchToken) setMsg('播放器在当前环境中被拦截（如预览沙盒）。在模拟器或眼镜上打开即可播放。'); });
+  }).catch(()=>{ clearTimeout(timeout);clearTimeout(stalled);if(token===watchToken)reportMedia('failed');recover('播放器加载失败，可重试或选择其他视频'); });
 }
 const setMsg=m=>{ const el=$('#pmsg'); if(el) el.textContent=m; };
 function onState(ev){
   const s=ev.data, pb=$('#rb-play');
-  if(s===1){ const recovery=$('#play-recovery');if(recovery)recovery.hidden=true; $('#pfb')&&$('#pfb').classList.add('hide'); setPlayBtn(pb,true); scheduleImmersive(); }
+  if(s===3){markMedia('buffering');reportMedia('buffering');}
+  if(s===1)markMedia('playing');
+  if(s===0||s===2){
+    if(mediaTrace?.advanced!=null)personalOffset=Math.floor(ev.target.getCurrentTime()||personalOffset);
+    reportMedia(s===0?'ended':'paused');
+  }
+  if(s===1){ setMsg('');const recovery=$('#play-recovery');if(recovery)recovery.hidden=true; $('#pfb')&&$('#pfb').classList.add('hide'); setPlayBtn(pb,true); scheduleImmersive(); }
   if(s===2||s===0){ setPlayBtn(pb,false); exitImmersive(); }
   if(s===0){ const n=$('#tr-next .f'); if(n){ focusEl(n); toast('播放结束 · 选择下一个'); } }
 }
@@ -782,6 +836,14 @@ function setPlayBtn(pb,playing){ if(!pb) return; pb.querySelector('.ic').innerHT
 function updateProg(){
   if(!player||!player.getDuration) return;
   const d=player.getDuration()||0, t=player.getCurrentTime()||0;
+  if(personalVideo&&topE().vid===personalVideo&&d>0&&t>0&&player.getPlayerState?.()===1){
+    if(mediaTrace.last!=null && t>mediaTrace.last && t-mediaTrace.last<2)markMedia('advanced');
+    mediaTrace.last=t;
+    if(mediaTrace.advanced!=null){
+      personalOffset=Math.floor(t);
+      reportMedia('playing');
+    }
+  }
   const b=$('#pbar'), tt=$('#ptime'); if(!b) return;
   b.style.width=d?(t/d*100)+'%':'0'; tt.textContent=`${fmt(t)} / ${d?fmt(d):'--:--'}`;
 }
@@ -815,7 +877,8 @@ if(parent!==window){
   }
  };
  const initial=new URLSearchParams(location.search).get('video');
- if(initial){const item=parent.LegoGlassSource?.item(initial);if(registerRemote(item)||BY[initial])openWatch(initial);}
+ if(initial){const item=parent.LegoGlassSource?.item(initial);if(Number.isInteger(item?.feedResume)){personalVideo=initial;personalOffset=item.feedResume;}
+ if(registerRemote(item)||BY[initial])openWatch(initial);}
  document.addEventListener('keydown',e=>{
   if(e.key==='Home'||(e.key==='Escape'&&stack.length===1&&!menuOpen&&!app.classList.contains('immersive')&&!e.defaultPrevented))parent.LegoGlassSource?.leave(e.key);
  },true);

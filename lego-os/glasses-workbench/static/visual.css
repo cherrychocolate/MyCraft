@@ -27,3 +27,106 @@ body{background:var(--canvas-warm);color:var(--ink);font-family:-apple-system,Bl
 body,.content,.warm-workspace{background:#fff}.sidebar,.topbar,.studio-top,.studio-command,.studio-status,.panel{background:#fff;border-color:#dedede}.sidebar{padding-top:26px}.nav,.nav-os{border-radius:6px}.nav.active{background:#efefef;color:#111;box-shadow:none}.nav-os{background:#111!important;color:#fff!important}.nav-os-dot{background:#ff4f00}.brandmark,.studio-logo{border-radius:6px;background:#111;color:#fff}.design-guide-link,.sidebar .sub,.navlabel{color:#666}.topbar .brandmark{background:#eee!important;color:#111!important}.card{background:#fff;border-color:#d8d8d8;border-radius:14px}.primary,button.primary,.os-launch-button{background:#ff4f00;color:#111!important;border-color:#ff4f00}.primary:hover,.os-launch-button:hover{background:#f16628}.soft{background:#fff0e8;color:#9c3100;border-color:#ffcfb8}.badge{background:#eee;color:#444}.notice{background:#f7f7f7;color:#555;border-color:#ddd}.filters input,.filters select,input,textarea,select{background:#fff;color:#111;border-color:#ccc}.category-tabs button,[role=tab]{border-radius:6px!important}.home-intro h1{font-size:34px;font-weight:600;letter-spacing:-1.4px}.os-launch-card{background:#fff;border:1px solid #c9c9c9;border-radius:14px;min-height:370px}.os-launch-card:before{display:none}.home-start-card{background:#fff;border-color:#ccc;border-radius:14px}.os-launch-card h2{font-weight:600}.home-chip{color:#555}.home-os-art{transform:none;right:28px;bottom:24px;border-color:#242424;border-radius:16px;box-shadow:0 12px 24px #00000015}.home-create,.os-launch-button{border-radius:6px}.art-widget{border-radius:8px}.aw-white{background:#fff;color:#111}.aw-red{background:#ff4f00;color:#111}.aw-dark{background:#343434;color:#fff}.aw-sage{background:#bdf0d4;color:#143c2a}.start-icon{border-radius:8px}.start-lilac{background:#e6dfff;color:#5b32b0}.start-peach{background:#ffddcc;color:#992f00}.start-yellow{background:#ffeb8d;color:#6c5100}.home-template{border:1px solid #ddd;border-radius:12px}.template-calendar{background:#e7e5ff;color:#342870}.template-weather{background:#fff2b3;color:#604700}.template-reddit{background:#ffdfcd;color:#943700}.home-projects .cardicon{background:#f1f1f1;color:#111}.skin-peach{--card-tone:#992f00;background:#ffddcc}.skin-lilac{--card-tone:#5c35b1;background:#e6dfff}.skin-yellow{--card-tone:#715700;background:#ffeb8d}.skin-sage{--card-tone:#166c48;background:#bdf0d4}.skin-sky{--card-tone:#135f8c;background:#c9eaff}.skin-rose{--card-tone:#9c2858;background:#ffd6e2}.skin-butter{--card-tone:#805200;background:#ffe0a6}.skin-stone{--card-tone:#38434f;background:#e9edf3}.atom-card{border-radius:12px;border-color:#0000000d}.atom-card h3{color:#111}.atom-card p{color:#303030}.atom-graphic{border-radius:8px;background:#ffffff99}.atom-io{border-color:#00000018}.atom-edit{border-radius:6px}.atom-card .cardfoot{border-color:#00000018}.studio-modes{background:#f1f1f1;border-radius:6px}.studio-modes button{border-radius:4px}.studio-modes .active{background:#fff;color:#111;box-shadow:0 1px 4px #00000010}.design-surface,.flowgram-root,.stage{background:#f5f5f5}.design-artboard{background:#111}.graphic-palette button{border-radius:8px}.graphic-palette button:nth-child(1),.graphic-palette button:nth-child(4){background:#c9eaff}.graphic-palette button:nth-child(2),.graphic-palette button:nth-child(5){background:#e6dfff}.graphic-palette button:nth-child(3),.graphic-palette button:nth-child(6){background:#ffeb8d}
 .os-mode,.os-stage{background:#f5f5f5;color:#111}.os-top,.os-side{background:#fff;border-color:#ddd}.os-top a,.os-side a{color:#111}.os-side>button{color:#333;border-radius:6px}.os-side>button.active{background:#111;color:#fff}.os-frame{border-color:#242424;box-shadow:0 16px 40px #00000015}.sv-screen,.os-display,.os-status{background:#101010;color:#fff}.sv-screen small,.sv-screen .sv-overline{color:#a8a8a8}.sv-screen button,.os-display button{background:#292929;color:#fff;border-color:#414141}.sv-screen button:hover{background:#3b3b3b}.sv-screen nav{background:#101010}.os-status button{background:#242424!important;color:#fff!important}.os-glyph-clock{color:#fff}.os-home-date,.os-home-foot{color:#aaa}.os-quick-grid button{border-radius:16px}.quick-white{background:#fff!important;color:#111!important}.quick-red{background:#ff4f00!important;color:#111!important}.os-service-shortcut{background:#252525!important;border-radius:12px!important}.os-service-shortcut>span{background:#373737;color:#fff}.os-service-shortcut>.g-icon,.os-section-title button{color:#aaa}.os-app-grid .os-app-tile{border-radius:14px}.os-app-tile.app-calendar{background:#e6dfff;color:#35226b}.os-app-tile.app-weather{background:#fff2b3;color:#604700}.os-app-tile.app-reddit{background:#ff4f00;color:#111}.os-app-tile.app-custom{background:#c9eaff;color:#164b6b}.os-app-icon{border-radius:12px}.count-disc{background:#333;color:#fff}.sv-weather-now{background:#f6f6f6;color:#111;border-radius:20px}.weather-glyph{color:#111}.sv-weather-metrics>section,.sv-weather-chart,.sv-sun-track{background:#252525;border-radius:20px;color:#fff}.sv-weather-chart .g-chart{color:#ff6a20}.weather-hours small{color:#aaa}.weather-hours .rain-prob{color:#7dd5ff}.forecast-row{border-color:#333}.temperature-range{background:#363636}.temperature-range i{background:#ff6a20}.sv-course{background:#252525;border-radius:16px}.sv-course .course-copy strong{color:#fff}.course-time,.sv-screen .course-copy small{color:#aaa}.course-line{background:#ff6a20}.sv-widget{border-radius:20px;background:#282828;color:#fff}.sv-widget.widget-weather{background:#fff;color:#111}.widget-weather .widget-weather-value,.widget-weather small,.widget-weather .g-icon{color:#111}.sv-widget.widget-tasks{background:#c9eaff;color:#123d59}.sv-widget.widget-calendar{background:#ffe78d;color:#453400}.sv-widget.widget-reddit{background:#ff4f00;color:#111}.sv-widget.widget-forecast,.sv-widget.widget-hourly{background:#fff;color:#111}.sv-widget small{color:inherit}.sv-widget .widget-open{color:inherit;background:transparent}.sv-widget .widget-task button{color:inherit;background:transparent}.widget-tasks .g-ring{color:#123d59}.sv-day-heading .g-ring{color:#ff6a20}.sv-media-frame,.sv-post{background:#252525;border-radius:16px}.sv-post-copy strong{color:#fff}.sv-post-copy small,.sv-post-footer{color:#aaa}.sv-feed-mark{background:#ff4f00;color:#111}.sv-live-dot{background:#ff4f00}.sv-read-state{color:#ff9057}.sv-media-fallback{color:#aaa}.os-display .sv-answer,.sv-answer{background:#252525;color:#fff;border-color:#414141;border-radius:16px}.os-overlay>section{background:#242424;border-color:#555;border-radius:18px}.os-overlay button{background:#3a3a3a;color:#fff}.os-overlay h2{color:#fff}.os-display label{color:#ccc}.voice-orb{background:#ff4f00;color:#111;box-shadow:0 0 0 12px #ff4f0014}.voice-bars i{background:#fff}.os-widget-placeholder{background:#242424;border-color:#555;border-radius:16px;color:#fff}.os-widget-placeholder>svg{color:#ff6a20}.os-widget-placeholder small{color:#aaa}.sv-screen a{color:#ff9057}.sv-screen .widget-open{color:inherit}.os-display .os-quick-grid .quick-red{background:#ff4f00!important;color:#111!important}
 .os-quick-grid small,.os-app-tile small{color:inherit!important;opacity:.75}.sv-weather-now small,.sv-weather-now p{color:#555}.sv-weather-now .weather-temperature{color:#111}.home-template small{color:inherit;opacity:.75}#atomResults>.row small{color:#666}
+
+/* Optical V2 — the preview/export fallback uses the same neutral, compact components. */
+.standard-service,.sv-widget.standard-widget {
+  --standard-text:var(--optic-text,#fff);
+  --standard-surface:var(--optic-surface,#292929);
+  --standard-control:var(--optic-control,#303030);
+  --standard-outline:var(--optic-muted,#fff);
+  color:var(--standard-text);
+  min-inline-size:0;
+}
+.standard-service :is(h1,h2,p){margin-block:0;}
+.standard-service h1{font-size:40px;line-height:1.2;font-weight:550;}
+.standard-service h2{font-size:28px;line-height:1.25;font-weight:550;}
+.standard-service p,.standard-service small{font-size:24px;}
+.standard-heading{display:grid;gap:8px;margin-block:0 24px;}
+.standard-calendar .standard-agenda{margin-block:20px;}
+.standard-agenda h2{margin-block-end:8px;}
+.standard-agenda .sv-course{gap:12px;border-radius:16px;min-height:72px;}
+.standard-agenda .course-body{min-inline-size:0;}
+.standard-agenda .course-body strong{font-size:28px;line-height:1.3;overflow-wrap:anywhere;}
+.standard-agenda .course-body > span{font-size:24px;}
+.standard-secondary{margin-top:24px;}
+.standard-service .sv-shortcuts{display:flex;flex-wrap:wrap;gap:8px;}
+.standard-service .sv-shortcuts button{font-size:24px;}
+.standard-service .weather-facts{grid-template-columns:repeat(3,minmax(0,1fr));}
+.standard-service .weather-facts dt,.standard-service .weather-forecast-list small{font-size:24px;}
+.standard-service .weather-forecast-list li{grid-template-columns:2.7em 30px minmax(0,1fr) max-content;gap:8px;}
+.standard-service .weather-forecast-list li small{grid-column:3 / -1;}
+.standard-service .weather-current{background:none;padding:16px;}
+.standard-service .weather-current strong{font-size:72px;}
+.standard-service .weather-forecast-actions button{background:var(--standard-control);}
+.sv-widget.standard-widget{border-radius:24px;display:flex;flex-direction:column;align-items:stretch;gap:8px;background:var(--standard-surface);padding:20px;}
+.sv-widget.standard-widget :is(small,p,strong,span,time,.g-icon){color:var(--standard-text);}
+.sv-widget.standard-widget small{font-size:24px;opacity:.9;}
+.standard-widget-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;}
+.standard-widget-head small{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.standard-widget-head .g-icon{flex:none;}
+.sv-widget .standard-widget-value{font-size:60px;line-height:1.1;font-weight:550;margin-top:auto;}
+.sv-widget .standard-widget-title{font-size:30px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.standard-widget-subtitle{font-size:24px;line-height:1.25;}
+.standard-widget-list{display:grid;gap:8px;list-style:none;margin:0;padding:0;}
+.standard-widget-list li{display:flex;justify-content:space-between;gap:8px;align-items:baseline;min-inline-size:0;}
+.sv-widget .standard-widget-list :is(time,strong){font-size:24px;line-height:1.3;}
+.standard-widget-list time{flex:none;font-variant-numeric:tabular-nums;}
+.standard-widget-list strong{min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.standard-widget-list .standard-badge{display:block;font-size:24px;font-weight:400;}
+.sv-widget.standard-widget:is(:focus-visible,.device-focus),
+.os-frame .os-display .board-content .sv-widget.standard-widget.device-focus{
+  outline:none!important;
+  filter:brightness(1.18);
+  text-shadow:0 1px 6px #24375c;
+}
+.sv-widget.standard-widget.large.widget-schedule {
+  height:auto;
+  min-height:260px;
+  max-height:none;
+}
+/* Shared weather layout also styles the workbench and offline snapshot, which don't load OS shell CSS. */
+.standard-service.weather-summary > header{display:flex;align-items:center;justify-content:space-between;gap:16px;}
+.standard-service .weather-current{display:flex;align-items:center;gap:24px;margin:16px 0 24px;}
+.standard-service .weather-current > div{display:grid;gap:8px;}
+.standard-service .weather-current strong{line-height:1;font-weight:550;}
+.standard-service .weather-current span{font-size:26px;}
+.standard-service .weather-forecast-actions{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));}
+.standard-service .weather-forecast-actions button{min-height:64px;padding:12px 16px;text-align:left;font-size:24px;}
+.standard-service .weather-facts{display:grid;gap:12px;margin:24px 0;}
+.standard-service .weather-facts > div{padding:8px;background:none;}
+.standard-service .weather-facts dd{margin:0;font-size:26px;}
+.standard-service .weather-forecast-list{display:grid;gap:4px;list-style:none;margin:16px 0 0;padding:0;}
+.standard-service .weather-forecast-list li{display:grid;align-items:center;min-height:64px;padding:8px;background:none;font-size:24px;}
+/* Beeper Style 01 / Atmosphere */
+.standard-service .course-line{display:none!important}
+.standard-service .sv-course{grid-template-columns:86px minmax(0,1fr) 32px!important}
+.sv-screen .atmo-window{display:flex;flex-direction:column;gap:14px;align-items:stretch}
+.sv-screen .atmo-window>*{flex:none}
+.sv-screen .atmo-hero,.sv-screen .atmo-arc,.sv-screen .atmo-week{position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;color:white;letter-spacing:0;border-radius:34px!important;line-height:1.35;text-align:left;font-weight:400;font-variant-numeric:tabular-nums}
+.sv-screen .atmo-hero,.sv-screen .atmo-arc{background:var(--sky)!important;box-shadow:inset 0 1px 1px #ffffff85!important;backdrop-filter:blur(20px)}
+.sv-screen .atmo-hero{height:250px;padding:24px;display:flex;flex-direction:column;justify-content:space-between}
+.sv-screen .atmo-arc{height:142px;padding:20px}
+.sv-screen beeper-sky,.sv-screen beeper-sky canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.sv-screen beeper-sky{z-index:-1}
+.sv-screen .atmo-meta,.sv-screen .atmo-top,.sv-screen .atmo-actions{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.sv-screen .atmo-top{font-size:24px;font-weight:500}
+.sv-screen .atmo-top :is(small,time){font-size:16px!important;line-height:1.4;display:block;opacity:.83;font-weight:400}
+.sv-screen .atmo-top time{text-align:right;white-space:nowrap}
+.sv-screen .atmo-number{display:flex;align-items:start;gap:5px}
+.sv-screen .atmo-number .standard-widget-value{font-size:84px!important;letter-spacing:-.045em;line-height:.94!important;font-weight:400!important;margin:0}
+.sv-screen .atmo-number span{font-size:26px!important;padding-top:5px}
+.sv-screen .atmo-meta,.sv-screen .atmo-meta span{font-size:17px!important;line-height:1.35}
+.sv-screen .atmo-alert{border-radius:99px;background:#f5bc42;padding:8px 14px;text-align:center;font-size:18px}
+.sv-screen .atmo-actions{align-items:center;font-size:19px}
+.sv-screen .atmo-week{display:grid;width:100%;padding:20px;gap:0;border:0;font-size:18px}
+.sv-screen .atmo-day{display:grid;grid-template-columns:64px 30px 50px 1fr 54px;align-items:center;gap:8px;min-height:48px;font-size:18px}
+.sv-screen .atmo-day > i{display:block;position:relative;height:6px;background:#ffffff35;border-radius:10px;overflow:hidden}
+.sv-screen .atmo-day > i > b{position:absolute;height:100%;border-radius:10px;background:linear-gradient(90deg,#60a5fa,#fbbf24)}
+.sv-screen .atmo-day>span:last-child{text-align:right}
+.sv-screen .sv-widget.widget-weather:has(.atmo-hero){padding:0!important;overflow:hidden;border-radius:34px!important;background:none!important}
+.sv-screen .sv-widget .atmo-hero{width:100%;height:100%;flex:1;min-height:0;padding:20px}
+.sv-screen .sv-widget .atmo-top{font-size:20px}
+.sv-screen .sv-widget .atmo-top :is(time,small){font-size:15px!important}
+.sv-screen .sv-widget .atmo-number strong.standard-widget-value{font-size:68px!important}
+.sv-screen .sv-widget .atmo-number span{font-size:22px!important}
+.sv-screen .sv-widget .atmo-meta{font-size:16px!important}

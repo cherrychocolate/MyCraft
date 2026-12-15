@@ -80,17 +80,25 @@ async function playFromAssistant(serviceId,feed,videoId){
  i.s.status='ready';
  i.s.updatedAt=feed.at*1000;
  i.s.lastRefreshError='';
- await osLaunch(serviceId);
- i.s.videoChannel='youtube';
- i.s.videoTab='search';
- i.s.videoQueue=null;
- i.s.videoQuery=feed.query;
- i.s.videoRanking=feed.ranking;
- i.s.videoFeeds={...i.s.videoFeeds,youtube:feed};
- i.s.route='today';
- chooseVideo(i.s,key(video));
- i.s.videoAutoPlay=video.id;
- renderOS();
+ function selectTarget(){
+  i.s.videoChannel='youtube';
+  i.s.videoTab='search';
+  i.s.videoQueue=null;
+  i.s.videoQuery=feed.query;
+  i.s.videoRanking=feed.ranking;
+  i.s.videoFeeds={...i.s.videoFeeds,youtube:feed};
+  i.s.route='today';
+  chooseVideo(i.s,key(video));
+  i.s.videoAutoPlay=video.id;
+ }
+ selectTarget();
+ // A direct launch already has a target. Mount once, without a stale list snapshot.
+ i.explicitVideoTarget=video.id;
+ try{await osLaunch(serviceId);}finally{delete i.explicitVideoTarget;}
+ if(i.s.videoQuery!==feed.query||i.s.videoPost!==key(video)||i.s.route!=='video-detail'){
+  selectTarget();
+  renderOS();
+ }
  window.LegoGamepad?.focusElement?.($('.lego-yt [data-action=yt-play]'));
 }
 function markWatched(id, position){

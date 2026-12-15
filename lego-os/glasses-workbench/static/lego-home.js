@@ -5,7 +5,7 @@
  const allInstalled=osInstalled;
  osInstalled=function(){return E.uniqueServices(allInstalled())};
  const installed=()=>osInstalled().map(x=>({...x,template:x.release.snapshot.template,mode:x.release.mode,widget:ServiceRuntime.surfaces(x.release.snapshot).widget}));
- function pinId(){const apps=installed(),id=osData.settings.homePinServiceId;if(id&&!apps.some(app=>app.id===id)&&allInstalled().some(app=>app.id===id&&app.release.snapshot.template==='calendar'))return apps.find(app=>app.template==='calendar')?.id||null;return E.selectPin(apps,osData.settings)}
+ function pinId(){if(osData.settings.homePinServiceId==='personal-feed'&&window.LegoFeed?.active())return 'personal-feed';const apps=installed(),id=osData.settings.homePinServiceId;if(id&&!apps.some(app=>app.id===id)&&allInstalled().some(app=>app.id===id&&app.release.snapshot.template==='calendar'))return apps.find(app=>app.template==='calendar')?.id||null;return E.selectPin(apps,osData.settings)}
  function clock(){return new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hour12:false})}
  function date(){return new Date().toLocaleDateString('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',weekday:'long'})}
  function pet(){return G.element({type:'component',component:'snoopy-v1'})}
@@ -13,7 +13,7 @@
  function orb(style=voiceStyle){if(style==='kai')return `<span class="kai-motion-stage" aria-hidden="true">${LegoKaiMotion.markup}</span>`;return `<span class="lego-voice-avatar avatar-${style}">${style==='pet'?pet():'<i class="orb-core"></i><i class="orb-orbit"></i><i class="orb-highlight"></i>'}<span class="voice-signal"><i></i><i></i><i></i></span></span>`}
  let kaiWakeUntil=0,kaiDismissUntil=0;
  let clockSecond=-1;
- function mini(id){const i=osInstance(id);if(!i)return '';const widget=ServiceSurfaces.widgets(i.s.widgets).find(w=>w.id===osData.settings.homePinWidgetId);
+ function mini(id){if(id==='personal-feed')return window.LegoFeed.tile(true);const i=osInstance(id);if(!i)return '';const widget=ServiceSurfaces.widgets(i.s.widgets).find(w=>w.id===osData.settings.homePinWidgetId);
  let body='';if(i.s.status==='ready'){
   if(widget?.kind==='tasks'){
    const tasks=i.doc.timetable?.tasks?.filter(t=>!t.done)||[];
@@ -33,7 +33,7 @@
    body=`${G.icon('calendar',42)}<span><b>今日日程 · ${rows.length} 项</b><small>${esc(next?next.start+' '+next.title:'今天没有后续日程')}</small></span>`;
   }
 
-  else if(i.doc.template==='weather'){const w=i.s.weather,c=w?.current;body=c?`<span class="mini-weather-icon">${G.weather(c.weather_code,!!c.is_day,52)}</span><strong>${esc(c.temperature_2m)}°</strong><span><b>${esc(w.location?.name||i.doc.runtimeConfig?.locationName||'天气')}</b><small>${esc(c.time?.slice(11,16)||'')} · ${esc(i.s.weatherSource?.includes('模拟')?'模拟数据':'天气预报')}</small></span>`:'<b>天气数据暂不可用</b>'}
+  else if(i.doc.template==='weather'){const w=i.s.weather,c=w?.current;body=c?ServiceSurfaces.weatherMini(i.doc,i.s):'<b>天气数据暂不可用</b>'}
   else if(i.doc.template==='calendar'){const rows=ServiceSurfaces.rows(i.doc,i.s).filter(r=>r.status!=='cancelled'),next=ttE.upcoming(rows,i.s.clock);const tasks=i.doc.timetable?.tasks?.filter(t=>!t.done)||[];body=`${G.icon('calendar',42)}<span><b>${esc(next?.title||tasks[0]?.title||'当前没有后续安排')}</b><small>${esc(next?next.start+' · '+(next.location||''):(tasks.length?tasks.length+' 项待办':''))}</small></span>`}
   else{const feed=Object.values(i.s.results||{}).map(r=>r.value?.data||r.value).find(v=>['reddit','content-feed'].includes(v?.type));body=`${G.icon('news',40)}<span><b>${esc(feed?.items?.[0]?.title||i.doc.name)}</b></span>`}
  }else body=`${G.icon(i.doc.template==='weather'?'sun':i.doc.template==='calendar'?'calendar':'news',42)}<span><b>${esc(i.doc.name)}</b><small>${esc(i.s.status==='failed'?'数据暂不可用':i.s.status==='running'?'正在更新…':'尚未读取数据')}</small></span>`;
@@ -48,15 +48,15 @@
  }
  const oldContent=osContent;osContent=function(){if(osPage==='home'){const custom=osReleases.find(r=>r.id===osData?.watchface?.activeReleaseId)?.snapshot?.watchface;if(custom)return oldContent();return home()}return oldContent()};
  // All cards are hot areas. Light actions inside medium/large cards retain their own handlers.
- osDashboard=function(){return `<small class="sv-overline">AT A GLANCE</small><h1>看板</h1><div class="sv-widget-grid">${window.BilibiliService?'<button class="lego-dashboard-pending" data-page="bilibili" aria-label="打开哔哩哔哩"><img src="/app-icons/bilibili.svg" alt="" width="42" height="42"><strong>哔哩哔哩</strong><small>热门视频</small></button>':''}${osInstalled().map(({id})=>{const i=osInstance(id);if(!ServiceRuntime.surfaces(i.doc).widget||i.release.mode==='prototype')return '';if(i.s.status!=='ready')return `<button class="lego-dashboard-pending" data-launch="${esc(id)}" aria-label="${esc(i.doc.name)}">${G.icon(i.doc.template==='weather'?'sun':i.doc.template==='calendar'?'calendar':'news',42)}<strong>${esc(i.doc.name)}</strong><small>${i.s.status==='running'?'正在更新…':i.s.status==='failed'?'数据暂不可用':'尚未读取数据'}</small></button>`;const tmp=document.createElement('div');tmp.innerHTML=osSurface(i,1);return `<section class="os-widget-owner" data-owner="${esc(id)}">${tmp.querySelector('.sv-widget-grid')?.innerHTML||''}</section>`}).join('')}</div>`};
+ osDashboard=function(){return `<small class="sv-overline">AT A GLANCE</small><h1>看板</h1><div class="sv-widget-grid">${window.LegoFeed?.tile(false)||''}${window.BilibiliService?'<button class="lego-dashboard-pending" data-page="bilibili" aria-label="打开哔哩哔哩"><img src="/app-icons/bilibili.svg" alt="" width="42" height="42"><strong>哔哩哔哩</strong><small>热门视频</small></button>':''}${osInstalled().map(({id})=>{const i=osInstance(id);if(!ServiceRuntime.surfaces(i.doc).widget||i.release.mode==='prototype')return '';if(i.s.status!=='ready')return `<button class="lego-dashboard-pending" data-launch="${esc(id)}" aria-label="${esc(i.doc.name)}">${G.icon(i.doc.template==='weather'?'sun':i.doc.template==='calendar'?'calendar':'news',42)}<strong>${esc(i.doc.name)}</strong><small>${i.s.status==='running'?'正在更新…':i.s.status==='failed'?'数据暂不可用':'尚未读取数据'}</small></button>`;const tmp=document.createElement('div');tmp.innerHTML=osSurface(i,1);return `<section class="os-widget-owner" data-owner="${esc(id)}">${tmp.querySelector('.sv-widget-grid')?.innerHTML||''}</section>`}).join('')}</div>`};
  const phaseText={idle:'我在听',listening:'正在聆听',composing:'正在输入',transcribing:'正在识别',
   thinking:'正在处理',responding:'正在回答',synthesizing:'正在生成语音',speaking:'正在播报',answer:'',error:'暂时未完成'};
  function conversation(){
   const v=osVoiceState;
   return `<div class="kai-conversation" aria-label="当前对话内容">
     <div class="kai-bubble kai-user" data-turn="input" ${v.transcript&&!v.answer&&!v.error?'':'hidden'}>${esc(v.transcript)}</div>
-    <article class="kai-reply" ${v.answer||v.error?'':'hidden'}>
-    <div class="kai-bubble kai-assistant lego-voice-answer" data-turn="reply" role="status" ${v.answer&&!v.error?'':'hidden'}>${LegoReplyContent.render(v.answer)}</div>
+    <article class="kai-reply" ${v.answer||v.error||window.PersonalAgent?.hasReplySurface?.()?'':'hidden'}>
+    <div class="kai-bubble kai-assistant lego-voice-answer" data-turn="reply" role="status" ${v.answer&&!v.error?'':'hidden'}>${LegoReplyContent.render(window.PersonalAgent?.videoCount?.()?'找到了 '+PersonalAgent.videoCount()+' 条视频。选一条，我就开始播放。':v.answer)}</div>
     ${v.error?`<p class="kai-bubble kai-assistant" role="status">${esc(v.error)}</p>`:''}
     ${v.speechError?`<p class="kai-bubble kai-assistant" role="status">播报暂不可用。${esc(v.speechError)}</p>`:''}
     ${window.PersonalAgent?.fragment()||''}</article>
@@ -83,12 +83,12 @@
     <button ${reply&&busy?'disabled':''}>${reply?'预览':'发送'}</button></form>`:'';
   const controls=reply?`<button data-kai-control="reply-mic" ${LegoMessages.capture()==='processing'?'disabled':''}>${LegoMessages.capture()==='listening'?'停止录音':'麦克风'}</button>
     <button data-kai-control="reply-sample" ${LegoMessages.capture()==='processing'?'disabled':''}>载入示例语音</button>`:
-   voiceOpen?`<button data-os="record" ${busy&&!osRecorder?'disabled':''}>${osRecorder?'停止录音':'麦克风'}</button>
+   voiceOpen?`<button data-os="record" ${busy&&!osRecorder&&!window.KaiGoogleLive?.active()?'disabled':''}>${window.KaiGoogleLive?.active()?'结束 Google Live':window.KaiGoogleLive?.enabled?'Google Live 麦克风':osRecorder?'停止录音':'麦克风'}</button>
     <button data-os="speak" ${!osVoiceState.answer||busy||osVoiceState.synthesizing?'disabled':''}>播报</button>
     <button data-os="stop-audio">停止</button><button data-kai-control="hide">收起</button>
     ${window.PersonalAgent?.controls()||''}<button data-os="voice-config">连接设置</button>`:
     `<button data-kai-control="wake">唤醒 Kai</button>${osPage==='home'?'':`<span class="kai-dock-status" role="status" ${activity?'':'hidden'}>${activity}</span>`}<button data-kai-control="demo-message">模拟来信</button>`;
-  return `<section class="kai-dock-controls" aria-label="${reply?'模拟消息输入':'模拟助手控制'}">${form}<div class="kai-dock-actions">${controls}</div></section>`;
+  return `<section class="kai-dock-controls" aria-label="${reply?'模拟消息输入':'模拟助手控制'}">${form}<div class="kai-dock-actions">${controls}</div>${voiceOpen&&window.LegoMuseAgent?.enabled?window.KaiLatency.markup():''}</section>`;
  }
  function hints(){const current=E.spatial(osPage);return `<nav class="lego-spaces" aria-label="四向系统空间" data-current-space="${current}">${[['up','控制中心'],['left','快捷应用'],['right','看板与通知'],['down','应用中心']].map(([dir,label])=>`<button class="lego-edge edge-${dir}" data-lego-space="${dir}" aria-label="${label}" tabindex="-1"><i></i><span>${label}</span></button>`).join('')}<div class="lego-space-track" aria-hidden="true"><i class="${current==='left'?'current':''}"></i><i class="${current==='home'?'current':''}"></i><i class="${current==='right'?'current':''}"></i></div></nav>`}
  function presence(){
@@ -109,7 +109,6 @@
  function bindGestures(){const frame=$('.os-frame');if(!frame)return;let drag=null;frame.addEventListener('pointerdown',e=>{const edge=e.target.closest('[data-lego-space]');if(!edge&&!e.target.matches('.lego-home'))return;drag={x:e.clientX,y:e.clientY,edge:edge?.dataset.legoSpace,target:e.target};drag.target.setPointerCapture?.(e.pointerId)});frame.addEventListener('pointermove',e=>{if(!drag)return;const dx=(e.clientX-drag.x)/osScale,dy=(e.clientY-drag.y)/osScale;const home=$('.lego-home');if(home)home.style.transform=`translate(${Math.max(-18,Math.min(18,dx*.12))}px,${Math.max(-18,Math.min(18,dy*.12))}px)`;frame.dataset.dragging='true'});frame.addEventListener('pointerup',e=>{if(!drag)return;const dir=E.gesture((e.clientX-drag.x)/osScale,(e.clientY-drag.y)/osScale,drag.edge);drag=null;frame.dataset.dragging='false';if($('.lego-home'))$('.lego-home').style.transform='';if(dir){suppressEdgeClickUntil=Date.now()+500;navigateSpace(dir)}});frame.addEventListener('pointercancel',()=>{drag=null;frame.dataset.dragging='false';if($('.lego-home'))$('.lego-home').style.transform=''})}
  function hydrate(){const id=pinId();if(!id||attempted.has(id))return;const i=osInstance(id);if(!i||i.s.status!=='idle')return;attempted.add(id);const cfg=i.doc.runtimeConfig||{};if((i.doc.template==='weather'&&cfg.lat!=null&&cfg.lon!=null)||(i.doc.template==='calendar'&&(cfg.calendarMode!=='live'||cfg.calendarId)))setTimeout(()=>{if(osData&&pinId()===id)osRun(id)},0)}
  function showVoice(){
-  if(!voiceOpen&&!osVoiceState.busy)window.ModelCenter?.call('agent/warm',{}).catch(()=>{});
   if(!voiceOpen){
    arrival=$('.kai-launch')?.getBoundingClientRect();
    kaiWakeUntil=performance.now()+kaiClipMs;
@@ -153,6 +152,7 @@
   $('.os-side')?.insertAdjacentHTML('beforeend','<button id="lego-home-settings">主页布局与语音形态</button>');
   $('#lego-home-settings').onclick=homeSettings;
   $('.os-controller-dock')?.insertAdjacentHTML('afterbegin',voiceDock());
+  window.KaiLatency?.draw();
   const form=$('#lego-voice-form'),field=$('#lego-voice-input');
   if(form&&field){
    const reply=form.dataset.mode==='message';
@@ -210,8 +210,8 @@
  function measure(){if(!osRecorder||!osRecordingStream){if(meter){meter.context.close().catch(()=>{});meter=null}return 0}try{if(!meter){const context=new AudioContext(),analyser=context.createAnalyser();analyser.fftSize=256;context.createMediaStreamSource(osRecordingStream).connect(analyser);meter={context,analyser,data:new Float32Array(256)}}meter.analyser.getFloatTimeDomainData(meter.data);return Math.min(1,Math.sqrt(meter.data.reduce((a,v)=>a+v*v,0)/meter.data.length)*6)}catch{return 0}}
  function updateFeedback(){
   if(!osData)return;
-  const v=osVoiceState,playing=!!osAudioPlayer&&!osAudioPlayer.paused&&!osAudioPlayer.ended;
-  const recording=!!osRecorder&&!window.LegoMessages?.composing();
+  const v=osVoiceState,playing=window.KaiGoogleLive?.playing()||!!osAudioPlayer&&!osAudioPlayer.paused&&!osAudioPlayer.ended;
+  const recording=window.KaiGoogleLive?.recording()||!!osRecorder&&!window.LegoMessages?.composing();
   const now=performance.now();
   const nextPhase=E.phase(v,recording,playing,typing&&voiceOpen);
   phase=nextPhase;
@@ -272,7 +272,7 @@
    return `<optgroup label="${esc(app.release.name)}">${widgets.map(w=>option(text(app,w),app.id,w.id,!automatic&&selected===app.id&&active.id===w.id)).join('')}</optgroup>`;
   }).join('');
   return `<label>首页固定看板<select data-home-widget-choice data-focus-id="board:home-widget">
-    ${option('自动选择','','',automatic)}${option('不固定','','',!automatic&&!selected)}${groups}
+    ${option('自动选择','','',automatic)}${option('不固定','','',!automatic&&!selected)}${window.LegoFeed?.active()?option('个人头条','personal-feed','',selected==='personal-feed'):''}${groups}
   </select></label>`;
  }
  function applyHomeWidget(select){

@@ -3,7 +3,7 @@
   const icons = {
     weather:'weather.svg', reddit:'reddit.png', youtube:'youtube-mark.svg', bilibili:'bilibili.svg'
   };
-  const glyphs = {calendar:'calendar',video:'play',external:'link',custom:'grid'};
+  const glyphs = {calendar:'calendar',video:'play',external:'link',custom:'grid','meeting-captions':'voice','meeting-translation':'voice'};
   const labels = {weather:'天气',calendar:'课表',reddit:'Reddit',youtube:'GlassTube'};
   const previews = [
     ['地图','pin'],['相册','image'],['时钟','clock'],
@@ -38,6 +38,7 @@
     for (const entry of window.LegoHandoffs?.entries || []) {
       real.push({...entry,glyph:icons[entry.id]?undefined:entry.glyph,kind:entry.id,systemPage:entry.id});
     }
+    if(window.LegoReader && !real.some(a=>a.id==='reader'))real.push({...LegoReader.entry,kind:'reader',systemPage:'reader'});
     return real;
   }
 

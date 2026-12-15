@@ -136,15 +136,17 @@ def chosen(p,role):
  if not ident:raise ModelError('route_missing','请先选择“'+ROLES[role]+'”使用的模型配置')
  return profile(ident)
 
+OPTICAL_SERVICE_DESIGN='Optical V2 标准服务：沿用统一中性透光材质和白字，不使用大面积实色或各应用单独配色；强调仅用于交互反馈。600×800、左右32、8px 网格、正文32、辅助至少24、标题40–46。先定义用户任务、数据来源、空/错/过期/模拟、焦点顺序和返回恢复，再给出布局。天气和日程默认复用共享标准 App 与看板组件；看板每卡一个默认焦点，只放摘要，完整内容进入应用。不得更改系统层或把未验证的设计宣称为已通过验收。'
+
 def invoke(p,kind='chat'):
  selected=chosen(p,'design' if kind=='design' else p.get('role','chat'));start=time.monotonic()
  try:
   if not selected.get('enabled',True):raise ModelError('disabled','模型配置已停用')
   if kind=='design' and selected.get('storage')=='legacy':
-   result=legacy('ai',{**p,'prompt':str(p.get('prompt',''))+'\n'+server.INTERACTION_CONTRACT,'provider':selected['provider'],'model':selected['model']});usage=result.get('usage',{})
+   result=legacy('ai',{**p,'prompt':str(p.get('prompt',''))+'\n'+OPTICAL_SERVICE_DESIGN,'provider':selected['provider'],'model':selected['model']});usage=result.get('usage',{})
   elif kind=='design':
    if p.get('research'):raise ModelError('research_pending','新连接的联网研究工具尚未迁移，请暂时关闭此选项','原连接的 Tavily 流程仍可使用；不会将无检索结果的推演标记为联网')
-   context={k:v for k,v in p.items() if k not in ('profileId','key')};policy='设计风格：清晰黑白、功能橙、明快分类色；遵守 600×800、安全区32、正文32。当前输出只支持结构化界面，不承诺素材搜索、生图、动画表盘或系统主屏替换。'
+   context={k:v for k,v in p.items() if k not in ('profileId','key')};policy=OPTICAL_SERVICE_DESIGN+' 当前输出只支持结构化界面，不承诺素材搜索、生图、动画表盘或系统主屏替换。'
    text,usage=raw(selected,[{'role':'system','content':server.SYSTEM+'\n'+policy},{'role':'user','content':json.dumps(context,ensure_ascii=False)}]);text=text.strip()
    if text.startswith('```'):text=text.split('\n',1)[1].rsplit('```',1)[0]
    try:design=json.loads(text)

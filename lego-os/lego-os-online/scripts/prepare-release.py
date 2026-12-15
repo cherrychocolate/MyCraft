@@ -56,9 +56,9 @@ assets={}
 for path in STATIC.rglob('*'):
     if not path.is_file(): continue
     rel=path.relative_to(STATIC).as_posix()
-    if '/' in rel and rel!='assistant/sample-reply.wav' and not rel.startswith(('editor/','audio/','app-icons/','assistant/kai-atlas/')): continue
+    if '/' in rel and rel not in ('assistant/sample-reply.wav','glasstube/index.html') and not rel.startswith(('editor/','audio/','app-icons/','assistant/kai-atlas/')): continue
     if path.suffix not in ('.js','.css','.html','.svg','.png','.webp','.wav'): continue
-    if path.suffix=='.html' and rel not in ('index.html','os.html','design-guidelines.html'): continue
+    if path.suffix=='.html' and rel not in ('index.html','os.html','design-guidelines.html','glasstube/index.html'): continue
     data=path.read_bytes()
     if path.suffix in ('.js','.css','.html'):
         source=data.decode()
@@ -73,7 +73,7 @@ for path in STATIC.rglob('*'):
             source=source.replace("'<p>飞书只读日程</p>'", "`<p>${esc(s.calendarSource||'只读日程')}</p>`")
         if rel=='os-handoffs.js':source=re.sub(r'const entries = \[.*?\];', 'const entries = [];', source, count=1, flags=re.S)
         if rel=='model-center.js':source=source.replace('/?models=1','/workbench?models=1')
-        if path.suffix=='.html':
+        if path.suffix=='.html' and rel!='glasstube/index.html':
             source=source.replace('<body>','<body><script src="/cloud-session.js"></script>')
         data=source.encode()
     assets['/'+rel]={'type':mimetypes.guess_type(path.name)[0] or 'application/octet-stream',

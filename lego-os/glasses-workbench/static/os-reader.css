@@ -60,3 +60,65 @@ body .os-frame .os-display #modal:has(.reader-index)[open],
 body .os-frame .os-display #modal:has(.reader-index) .dialoghead {
   background:rgb(67 51 112 / 88%)!important;
 }
+.os-display .feed-story,.feed-settings,.feed-detail {font-size:20px;line-height:1.5;text-align:left;color:white}
+.os-display .feed-story {display:grid;gap:5px;padding:14px 18px;background:rgba(255,255,255,.14);backdrop-filter:blur(20px);border:0;border-radius:20px}
+.feed-story small {color:white;font-size:16px}
+.feed-settings label,.feed-detail button {display:inline-block;margin:6px}
+.feed-detail a {color:inherit;display:block;margin-bottom:16px}
+[data-feed=resume] b {display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;overflow:hidden}
+[data-feed=resume] span {min-width:0}
+.reader-shelf:has([data-feed=settings]) .reader-caption {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.reader-shelf:has([data-feed=settings]) .reader-caption h1 {margin-right:auto}
+.reader-shelf:has([data-feed=settings]) .reader-caption button {font-size:18px;padding:8px}
+
+/* Atmospheric material is bounded to each surface. The optical page stays clear. */
+.os-display .feed-window {display:flex;flex-direction:column;gap:16px}
+.os-display .feed-window .reader-caption {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.os-display .feed-window .reader-caption h1 {font-size:28px}
+body .os-frame .os-display .feed-story[data-story] {
+ display:grid;align-content:center;min-height:122px;flex:none;position:relative;
+ padding:18px 22px;transition:translate .18s ease,filter .18s ease;text-align:left;
+}
+.os-display .feed-story[data-story]:has(img) {grid-template-columns:30% 1fr;column-gap:18px}
+.feed-story .feed-cover {grid-row:1/4;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:17px;align-self:center}
+.feed-story[data-feed=resume] .feed-cover {width:84px;grid-row:auto}
+.feed-story[data-feed=resume]:has(img) {grid-template-columns:auto 1fr;align-items:center;gap:14px}
+.feed-story strong {font-size:22px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.os-display .feed-story:focus-visible {filter:brightness(1.16);translate:0 -2px}
+body .os-frame .os-display #modal.device-dialog[open]:has(.feed-detail,.feed-settings) {
+ inset:0!important;margin:auto!important;width:94%!important;height:fit-content!important;max-height:94%!important;padding:22px!important;overflow:auto;
+}
+body .os-frame .os-display #modal:has(.feed-settings,.feed-detail) .dialoghead {background:transparent!important;padding:0 0 12px}
+body .os-frame .os-display #modal :is(.feed-settings,.feed-detail) :is(button,input,select) {
+ font-size:19px!important;color:white!important;background:transparent!important;border:none!important;border-radius:17px!important;padding:10px 14px;
+}
+.feed-settings input[type=checkbox]{width:19px;height:19px;accent-color:#34d399;vertical-align:middle}
+.feed-settings p,.feed-detail p {margin:8px 0}
+.feed-settings label {margin:5px 9px 5px 0}
+.feed-settings small {display:block;line-height:1.35}
+.feed-settings #feed-query {width:100%;box-sizing:border-box}
+body .os-frame .os-display #modal .feed-settings [data-feed=apply] {position:sticky;bottom:0;width:100%;font-weight:800}
+.feed-detail .feed-cover {display:block;width:100%;max-height:210px;object-fit:cover;border-radius:17px;margin-bottom:14px}
+.feed-detail strong {font-size:24px;line-height:1.3}
+@media(prefers-reduced-motion:reduce){body .os-frame .os-display .feed-story[data-story]{transition:none}}
+body .os-frame .os-display .feed-story[data-feed=resume] {
+ grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;min-height:150px;
+ gap:20px;align-items:center;padding:18px 22px;overflow:hidden;
+}
+.os-display .feed-story[data-feed=resume] .feed-cover {width:160px;aspect-ratio:16/10;height:100px;object-fit:cover}
+.feed-story[data-feed=resume] span {grid-column:2;display:grid;gap:6px}
+.feed-story[data-feed=resume] span::before {content:"个人头条";font-size:17px;font-weight:600}
+.feed-story[data-feed=resume] b {line-height:1.25;font-size:22px}
+.os-display:has(#modal[open] :is(.feed-settings,.feed-detail)) .feed-window {visibility:hidden}
+body .os-frame .os-display #modal.device-dialog:has(.feed-settings,.feed-detail) .dialoghead {position:static!important;background:none!important;min-height:0;padding:0 0 8px!important}
+body .os-frame .os-display #modal .feed-settings [data-feed=apply]{position:static}
+.feed-settings input::placeholder {color:white;opacity:.85;text-shadow:none}
+.feed-settings #feed-query {width:calc(100% - 132px);margin-right:8px}
+body[data-os-orientation=landscape] .feed-detail:has(img) {display:grid;grid-template-columns:40% 1fr;align-items:center;gap:6px 16px}
+body[data-os-orientation=landscape] .feed-detail .feed-cover {grid-area:1/1/5/2;margin:0;object-fit:contain}
+body[data-os-orientation=landscape] .feed-detail p:empty {display:none}
+body[data-os-orientation=landscape] .feed-detail button {margin:2px}
+body .os-frame .os-display .feed-story[data-feed=resume] img.feed-cover {
+ grid-row:1!important;grid-column:1;display:block!important;width:154px!important;height:98px!important;
+ min-height:98px;max-height:none!important;object-fit:cover;align-self:center;
+}
