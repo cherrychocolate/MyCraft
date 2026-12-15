@@ -13,7 +13,7 @@
  function items(){const r=root();if(!r)return [];return [...r.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,summary,[data-focus-region],[data-focus-scroll],[data-proto][role=button],.sv-widget[role=button]')].filter(el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);const group=el.parentElement?.closest('[data-focus-item],.sv-widget[role=button]');if(group&&r.contains(group))return false;return !el.closest('.message-hud[data-owns-focus=false],.os-status,.lego-voice-launch,.v2-app-nav,[data-v2-utility]')&&!el.hasAttribute('data-lego-space')&&!el.disabled&&!el.closest('[hidden],[inert]')&&s.display!=='none'&&s.visibility!=='hidden'&&b.width>1&&b.height>1}).map((el,i)=>{const b=el.getBoundingClientRect();return {el,id:key(el,i),x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height}})}
  function remember(){const list=items(),active=list.find(x=>x.el===document.activeElement);if(active)selectedKey=active.id;if(lastScope&&selectedKey)selection.set(lastScope,selectedKey)}
  function info(message){feedback=message;const box=$('#device-feedback');if(box)box.textContent=message}
- function select(id,focus=true,scroll=true){const list=items(),item=list.find(x=>x.id===id);if(!item)return;$$('.device-focus').forEach(e=>e.classList.remove('device-focus'));item.el.classList.add('device-focus');if(item.el.matches('[data-agent-video]'))item.el.scrollIntoView({inline:'center',block:'nearest'});selectedKey=item.id;selection.set(scopeKey(),item.id);const launcher=item.el.matches('.os-app-orb')&&!item.el.closest('.os-app-folder-panel');if(focus)item.el.focus({preventScroll:true});if(scroll&&!launcher){const rail=item.el.closest('.glasstube-rail,.glasstube-topics');if(rail){const bounds=rail.getBoundingClientRect(),r=item.el.getBoundingClientRect(),scale=bounds.width/rail.offsetWidth||1;if(r.left<bounds.left+6||r.right>bounds.right-6)rail.scrollLeft+=(r.left<bounds.left+6?r.left-bounds.left-6:r.right-bounds.right+6)/scale;}const scrollBox=item.el.closest('.kai-content,.bili-body')||item.el.closest('#modal,.agent-video-list,.lego-voice-panel,.os-display');if(scrollBox){const box=scrollBox.getBoundingClientRect(),rect=item.el.getBoundingClientRect(),scale=box.height/scrollBox.offsetHeight||1;const top=box.top+(scrollBox.querySelector(':scope > .os-status')?.offsetHeight||0)*scale+8,bottom=box.bottom-18;if(rect.top<top||rect.bottom>bottom)scrollBox.scrollTop+=(rect.top<top?rect.top-top:rect.bottom-bottom)/scale;}else item.el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});}const name=(item.el.getAttribute('aria-label')||item.el.textContent||item.el.getAttribute('name')||'控件').trim().replace(/\s+/g,' ').slice(0,32);adjustmentHint();info((adjusting?'调整中 · 左右改变 · 确认退出：':'焦点：')+name+' · '+(list.indexOf(item)+1)+'/'+list.length)}
+ function select(id,focus=true,scroll=true){const list=items(),item=list.find(x=>x.id===id);if(!item)return;$$('.device-focus').forEach(e=>e.classList.remove('device-focus'));item.el.classList.add('device-focus');if(item.el.matches('[data-agent-video]'))item.el.scrollIntoView({inline:'center',block:'nearest'});selectedKey=item.id;selection.set(scopeKey(),item.id);const launcher=item.el.matches('.os-app-orb');if(focus)item.el.focus({preventScroll:true});if(scroll&&!launcher){const rail=item.el.closest('.glasstube-rail,.glasstube-topics');if(rail){const bounds=rail.getBoundingClientRect(),r=item.el.getBoundingClientRect(),scale=bounds.width/rail.offsetWidth||1;if(r.left<bounds.left+6||r.right>bounds.right-6)rail.scrollLeft+=(r.left<bounds.left+6?r.left-bounds.left-6:r.right-bounds.right+6)/scale;}const scrollBox=item.el.closest('.kai-content,.bili-body')||item.el.closest('#modal,.agent-video-list,.lego-voice-panel,.os-display');if(scrollBox){const box=scrollBox.getBoundingClientRect(),rect=item.el.getBoundingClientRect(),scale=box.height/scrollBox.offsetHeight||1;const top=box.top+(scrollBox.querySelector(':scope > .os-status')?.offsetHeight||0)*scale+8,bottom=box.bottom-18;if(rect.top<top||rect.bottom>bottom)scrollBox.scrollTop+=(rect.top<top?rect.top-top:rect.bottom-bottom)/scale;}else item.el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});}const name=(item.el.getAttribute('aria-label')||item.el.textContent||item.el.getAttribute('name')||'控件').trim().replace(/\s+/g,' ').slice(0,32);adjustmentHint();info((adjusting?'调整中 · 左右改变 · 确认退出：':'焦点：')+name+' · '+(list.indexOf(item)+1)+'/'+list.length)}
  function restore(focus=false){lastScope=scopeKey();const list=items();if(!list.length)return;const wanted=selection.get(scopeKey()),first=list.find(x=>x.el.hasAttribute('data-focus-default'))||list.find(x=>!x.el.closest('.os-status'))||list[0];select(list.find(x=>x.id===wanted)?.id||first.id,focus,false)}
  function replyVideos(list,container){
   return list.filter(({el})=>el.matches('[data-agent-video]')&&container.contains(el));
@@ -46,8 +46,7 @@
 
   if(item?.el.hasAttribute('data-focus-scroll')){
    const kai=item.el.matches('.kai-content');
-   const reader=item.el.matches('.reader-text');
-   const viewport=kai||reader?item.el:item.el.closest('.os-display');
+   const viewport=kai?item.el:item.el.closest('.os-display');
    if(kai&&(direction==='down'||direction==='right')){
     const firstVideo=replyVideos(list,viewport)[0]||list.find(i=>i.el.matches('[data-kai-translate]'));
     const box=viewport.getBoundingClientRect();
@@ -57,17 +56,6 @@
     }
    }
    if(direction==='up'||direction==='down')viewport?.scrollBy({top:(direction==='up'?-1:1)*viewport.clientHeight*.55});
-   if(!reader||direction==='up'||direction==='down')return;
-  }
-  if(item?.el.matches('.reader-text')){
-   const controls=list.filter(candidate=>candidate.el.closest('.reader-controls'));
-   const target=direction==='left'?controls[0]:controls.at(-1);
-   if(target)select(target.id,true,false);
-   return;
-  }
-  if(item?.el.closest('.reader-controls')&&direction==='up'){
-   const region=list.find(candidate=>candidate.el.matches('.reader-text'));
-   if(region)select(region.id,true,false);
    return;
   }
   if(item?.el.matches('.os-app-orb')){

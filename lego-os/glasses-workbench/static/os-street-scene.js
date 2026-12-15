@@ -6,10 +6,11 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export async function startStreetScene(host, signal) {
   let pc;
-  try { pc = await import(engine); }
+  try { pc = await import('./street-local/playcanvas.js').catch(() => import(engine)); }
   catch { throw Error('街景引擎加载失败，请检查网络'); }
   if (signal.aborted) return;
   const canvas = document.createElement('canvas');
+  canvas.style.opacity='0';
   host.prepend(canvas);
   let device;
   try {
@@ -54,11 +55,32 @@ export async function startStreetScene(host, signal) {
     camera.setEulerAngles(pitch, yaw, 0);
   };
   canvas.onlostpointercapture = () => { drag = null; };
-  const asset = new pc.Asset('artillery-passage','gsplat',{url:assetURL});
+  // The local index is installed last, only after all texture blocks are present.
+  const local = new URL('./street-local/lod-meta.json', import.meta.url).href;
+  const cached = await fetch(local,{method:'HEAD',signal}).then(r=>r.ok && r.headers.get('content-type')?.includes('json')).catch(()=>false);
+  if(signal.aborted)return;
+  const asset = new pc.Asset('artillery-passage','gsplat',{url:cached?local:assetURL});
   app.assets.add(asset);
   await new Promise((resolve,reject) => {
-    const timer = setTimeout(() => finish(Error('街景加载超时，可切换背景后重试')), 45000);
+    let lastCheck = 0;
+    // A ready event can precede all texture uploads. Verify pixels after rendering.
+    const probe = document.createElement('canvas');
+    probe.width=12;probe.height=8;
+    const ctx=probe.getContext('2d',{willReadFrequently:true});
+    const sample=()=>{
+      if(!ctx || !asset.loaded || performance.now()-lastCheck<600)return;
+      lastCheck=performance.now();
+      try {
+        ctx.drawImage(canvas,0,0,12,8);
+        const data=ctx.getImageData(0,0,12,8).data;
+        const reds=data.filter((_,i)=>i%4===0);
+        if(Math.max(...reds)-Math.min(...reds)>24) finish();
+      } catch { app.off('frameend',sample); }
+    };
+    app.on('frameend',sample);
+    const timer = setTimeout(() => finish(Error(cached?'街景渲染超时，请检查图形加速':'街景分块下载超时，请检查网络')), 45000);
     const finish = error => {
+      app.off('frameend',sample);
       clearTimeout(timer);
       signal.removeEventListener('abort', cancelled);
       app.systems.gsplat?.off('frame:ready', onFrame);
@@ -81,5 +103,5 @@ export async function startStreetScene(host, signal) {
     app.start();
   });
   if (signal.aborted) return;
-  host.insertAdjacentHTML('beforeend', '<span class="scene-credit">Artillery Passage · David Fletcher · CC BY 4.0</span>');
+  canvas.style.opacity='1';
 }

@@ -34,6 +34,11 @@
     scene = document.createElement('div');
     scene.className = 'display-environment';
     scene.setAttribute('aria-hidden', 'true');
+    if (value === 'street') {
+      document.body.dataset.osScene = 'street';
+      scene.style.background = 'center / cover no-repeat url("/street-preview.jpg")';
+      scene.insertAdjacentHTML('beforeend','<span class="scene-credit">Artillery Passage · David Fletcher · CC BY 4.0</span>');
+    }
     message = value === 'camera' ? '正在打开摄像头…' : '正在加载实拍街景…';
     renderOS();
     try {
@@ -51,9 +56,17 @@
         video.srcObject = stream;
         await video.play();
       } else {
-        const { startStreetScene } = await import('./os-street-scene.js?v=1');
-        if (signal.aborted) return;
-        await startStreetScene(scene, signal);
+        const host = scene;
+        let timer;
+        const start = async () => {
+          const { startStreetScene } = await import('./os-street-scene.js?v=2');
+          if (!signal.aborted) await startStreetScene(host, signal);
+        };
+        try {
+          await Promise.race([start(), new Promise((_,reject)=>{
+            timer=setTimeout(()=>reject(Error('三维加载超时')),50000);
+          })]);
+        } finally { clearTimeout(timer); }
       }
       if (signal.aborted) return;
       document.body.dataset.osScene = value;
@@ -61,6 +74,13 @@
       updateStatus();
     } catch (error) {
       if (signal.aborted) return;
+      if (value === 'street') {
+        current.abort();
+        scene.querySelector('canvas')?.remove();
+        message = '当前为静态街景 · '+error.message;
+        updateStatus();
+        return;
+      }
       stopScene();
       background = 'black';
       message = error.name === 'NotAllowedError' ? '未获得摄像头权限' : error.message || '环境加载失败';
